@@ -36,11 +36,15 @@ import io.github.dsheirer.identifier.talkgroup.UnknownTalkgroupIdentifier;
 import io.github.dsheirer.module.decode.DecoderType;
 import io.github.dsheirer.module.decode.dmr.channel.TimeslotFrequency;
 import io.github.dsheirer.module.decode.dmr.identifier.DMRTalkgroup;
+import io.github.dsheirer.module.decode.moto.DecodeConfigMotorolaTypeII;
+import io.github.dsheirer.module.decode.moto.identifier.MotorolaTypeIITalkgroup;
+import io.github.dsheirer.module.decode.moto.type.BandplanType;
 import io.github.dsheirer.module.decode.mpt1327.identifier.MPT1327Talkgroup;
 import io.github.dsheirer.module.decode.nxdn.channel.ChannelFrequency;
 import io.github.dsheirer.module.decode.nxdn.identifier.NXDNTalkgroupIdentifier;
 import io.github.dsheirer.module.decode.p25.identifier.talkgroup.APCO25Talkgroup;
 import io.github.dsheirer.module.decode.passport.identifier.PassportTalkgroup;
+import io.github.dsheirer.module.decode.tetra.identifier.TetraTalkgroupIdentifier;
 import io.github.dsheirer.settings.Settings;
 import io.github.dsheirer.settings.identifier.talkgroup.LTRTalkgroupFormatter;
 import io.github.dsheirer.settings.identifier.talkgroup.MPT1327TalkgroupFormatter;
@@ -67,6 +71,10 @@ import org.slf4j.LoggerFactory;
 public class RadioReferenceDecoder
 {
     private static final Logger mLog = LoggerFactory.getLogger(RadioReferenceDecoder.class);
+
+    //Downlink frequencies in MHz of the 900 MHz trunking band
+    private static final double NINE_HUNDRED_BAND_MINIMUM = 935.0;
+    private static final double NINE_HUNDRED_BAND_MAXIMUM = 941.0;
 
     private Settings mSettings;
     private Map<Integer,Flavor> mFlavorMap;
@@ -165,8 +173,12 @@ public class RadioReferenceDecoder
                 return LTRTalkgroup.create(value);
             case MPT1327:
                 return MPT1327Talkgroup.createTo(value);
+            case MOTOROLA_TYPE_II:
+                return new MotorolaTypeIITalkgroup(value);
             case NXDN:
                 return NXDNTalkgroupIdentifier.createTo(value);
+            case TETRA:
+                return TetraTalkgroupIdentifier.createTo(value);
             case PASSPORT:
                 return PassportTalkgroup.create(value);
             default:
@@ -314,6 +326,26 @@ public class RadioReferenceDecoder
     public boolean isLTR(System system)
     {
         return getType(system) != null && getType(system).getName().toLowerCase().contentEquals("ltr");
+    }
+
+    /**
+     * Indicates if the voice type is one that the Motorola Type II decoder follows: analog, or analog mixed with
+     * APCO25.  The decoder follows the analog calls of a mixed system and reports the APCO25 calls without
+     * decoding them.  A system that is exclusively APCO25 voice is handled as a hybrid system.
+     */
+    private static boolean isMotorolaTypeIIVoice(Voice voice)
+    {
+        return voice != null && isMotorolaTypeIIVoice(voice.getName());
+    }
+
+    /**
+     * Indicates if the voice type name is one that the Motorola Type II decoder follows.
+     * @param voiceName of the radio reference voice type, which can be null
+     */
+    static boolean isMotorolaTypeIIVoice(String voiceName)
+    {
+        return voiceName != null && (voiceName.contentEquals("Analog") || voiceName.contentEquals("Analog/FM") ||
+            voiceName.contentEquals("Analog and APCO-25 Common Air Interface"));
     }
 
     /**
@@ -489,16 +521,20 @@ public class RadioReferenceDecoder
             case "Project 25":
                 return Protocol.APCO25;
             case "Motorola":
-                if(voice.getName().contentEquals("Analog and APCO-25 Common Air Interface") ||
-                    voice.getName().contentEquals("APCO-25 Common Air Interface Exclusive"))
+                if(isMotorolaTypeIIVoice(voice))
+                {
+                    return Protocol.MOTOROLA_TYPE_II;
+                }
+                else if(voice.getName().contentEquals("APCO-25 Common Air Interface Exclusive"))
                 {
                     return Protocol.APCO25;
                 }
                 break;
             case "NXDN":
                 return Protocol.NXDN;
-            case "EDACS":
             case "TETRA":
+                return Protocol.TETRA;
+            case "EDACS":
             case "Midland CMS":
             case "OpenSky":
             case "iDEN":
@@ -565,17 +601,20 @@ public class RadioReferenceDecoder
                     }
                     break;
                 case "Motorola":
-                    if(voice.getName().contentEquals("Analog and APCO-25 Common Air Interface") ||
-                        voice.getName().contentEquals("APCO-25 Common Air Interface Exclusive"))
+                    if(isMotorolaTypeIIVoice(voice))
+                    {
+                        return DecoderType.MOTOROLA_TYPE_II;
+                    }
+                    else if(voice.getName().contentEquals("APCO-25 Common Air Interface Exclusive"))
                     {
                         return DecoderType.P25_PHASE1;
                     }
                     break;
                 case "NXDN":
                     return DecoderType.NXDN;
-
-                case "EDACS":
                 case "TETRA":
+                    return DecoderType.TETRA;
+                case "EDACS":
                 case "Midland CMS":
                 case "OpenSky":
                 case "iDEN":
@@ -705,8 +744,36 @@ public class RadioReferenceDecoder
 
                 config.setScrambleParameters(new ScrambleParameters(wacn, system, nac));
                 return config;
+            case MOTOROLA_TYPE_II:
+                DecodeConfigMotorolaTypeII typeII = new DecodeConfigMotorolaTypeII();
+                typeII.setBandplanType(getMotorolaTypeIIBandplanType(site));
+                return typeII;
             default:
                 return DecoderFactory.getDecodeConfiguration(decoderType);
         }
+    }
+
+    /**
+     * Selects the Motorola Type II band plan from the frequencies of the site.  A site in the 800 MHz band gets the
+     * rebanded plan: radio reference does not indicate which of the 800 MHz plans a system uses, and the user can
+     * change it in the channel editor.
+     * @param site with frequencies
+     * @return band plan type
+     */
+    static BandplanType getMotorolaTypeIIBandplanType(Site site)
+    {
+        if(site != null && site.getSiteFrequencies() != null)
+        {
+            for(SiteFrequency siteFrequency : site.getSiteFrequencies())
+            {
+                if(NINE_HUNDRED_BAND_MINIMUM <= siteFrequency.getFrequency() &&
+                    siteFrequency.getFrequency() <= NINE_HUNDRED_BAND_MAXIMUM)
+                {
+                    return BandplanType.NINE_HUNDRED;
+                }
+            }
+        }
+
+        return BandplanType.EIGHT_HUNDRED_REBANDED;
     }
 }
