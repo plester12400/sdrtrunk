@@ -25,9 +25,12 @@ import io.github.dsheirer.identifier.IdentifierCollection;
 import io.github.dsheirer.identifier.configuration.AliasListConfigurationIdentifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -45,7 +48,7 @@ public class AliasModel
     public static final String NO_ALIAS_LIST = "(No Alias List)";
     private ObservableList<Alias> mAliases = FXCollections.observableArrayList(Alias.extractor());
     private ObservableList<String> mAliasListNames = FXCollections.observableArrayList();
-    private Map<String,AliasList> mAliasListMap = new HashMap<>();
+    private final Map<String,AliasList> mAliasListMap = new HashMap<>();
     private ObservableList<AliasListConfiguration> mAliasListConfigurations =
         FXCollections.observableArrayList(AliasListConfiguration.extractor());
 
@@ -227,7 +230,10 @@ public class AliasModel
         }
 
         mAliases.removeIf(alias -> aliasListName.equals(alias.getAliasListName()));
-        mAliasListMap.remove(aliasListName);
+        synchronized(mAliasListMap)
+        {
+            mAliasListMap.remove(aliasListName);
+        }
         mAliasListConfigurations.removeIf(configuration -> aliasListName.equals(configuration.getName()));
     }
 
@@ -313,25 +319,63 @@ public class AliasModel
             return new AliasList(name);
         }
 
-        AliasList mapValue = mAliasListMap.get(name);
-        if (mapValue != null)
+        //Channels request alias lists on processing threads while the JavaFX thread updates the alias model
+        synchronized(mAliasListMap)
         {
-            return mapValue;
+            AliasList mapValue = mAliasListMap.get(name);
+            if (mapValue != null)
+            {
+                return mapValue;
+            }
+
+            AliasList aliasList = new AliasList(name);
+
+            for(Alias alias : getAliasSnapshot())
+            {
+                if(alias.hasList() && alias.getAliasListName().equalsIgnoreCase(name))
+                {
+                    aliasList.addAlias(alias);
+                }
+            }
+
+            mAliasListMap.put(name, aliasList);
+
+            return aliasList;
+        }
+    }
+
+    /**
+     * Copy of the aliases for reading on a thread other than the JavaFX thread, which may change the alias list
+     * while it is being copied.
+     */
+    private List<Alias> getAliasSnapshot()
+    {
+        if(Platform.isFxApplicationThread())
+        {
+            return new ArrayList<>(mAliases);
         }
 
-        AliasList aliasList = new AliasList(name);
-
-        for(Alias alias : mAliases)
+        for(int attempt = 0; attempt < 10; attempt++)
         {
-            if(alias.hasList() && alias.getAliasListName().equalsIgnoreCase(name))
+            try
             {
-                aliasList.addAlias(alias);
+                List<Alias> snapshot = new ArrayList<>(mAliases.size() + 16);
+
+                for(Alias alias: mAliases)
+                {
+                    snapshot.add(alias);
+                }
+
+                return snapshot;
+            }
+            catch(ConcurrentModificationException | IndexOutOfBoundsException | NoSuchElementException e)
+            {
+                //The alias list changed while copying it - try again
             }
         }
 
-        mAliasListMap.put(name, aliasList);
-
-        return aliasList;
+        mLog.warn("Unable to copy the alias list - it changed during each attempt");
+        return new ArrayList<>(mAliases);
     }
 
     /**
@@ -386,7 +430,15 @@ public class AliasModel
 
     private boolean hasAliasList(String aliasListName)
     {
-        return aliasListName != null && mAliasListMap.containsKey(aliasListName);
+        if(aliasListName == null)
+        {
+            return false;
+        }
+
+        synchronized(mAliasListMap)
+        {
+            return mAliasListMap.containsKey(aliasListName);
+        }
     }
 
     public void addAliasList(String aliasListName)
