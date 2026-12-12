@@ -6,12 +6,12 @@ import {api, apiVersioned, query} from '../api.js';
 import {live} from '../live.js';
 import {el, prefs} from '../format.js';
 
-const TALKGROUP_PROTOCOLS = ['AM', 'APCO25', 'DMR', 'EDACS', 'FLEETSYNC', 'LTR', 'MOTOROLA_TYPE_II', 'MPT1327', 'NBFM',
-  'NXDN', 'PASSPORT', 'TETRA'];
-const RADIO_PROTOCOLS = ['APCO25', 'DMR', 'EDACS', 'FLEX', 'MDC1200', 'MOTOROLA_TYPE_II', 'NXDN', 'PASSPORT', 'POCSAG',
+const TALKGROUP_PROTOCOLS = ['AM', 'APCO25', 'DMR', 'DPMR', 'EDACS', 'FLEETSYNC', 'LTR', 'MOTOROLA_TYPE_II', 'MPT1327', 'NBFM',
+  'NXDN', 'PASSPORT', 'TETRA', 'YSF'];
+const RADIO_PROTOCOLS = ['APCO25', 'DMR', 'DPMR', 'EDACS', 'FLEX', 'MDC1200', 'MOTOROLA_TYPE_II', 'NXDN', 'PASSPORT', 'POCSAG',
   'TETRA'];
 const PROTOCOL_LABELS = {APCO25: 'P25', MOTOROLA_TYPE_II: 'Motorola Type II', MDC1200: 'MDC-1200', MPT1327: 'MPT-1327',
-  FLEETSYNC: 'Fleetsync', PASSPORT: 'Passport', POCSAG: 'POCSAG'};
+  FLEETSYNC: 'Fleetsync', PASSPORT: 'Passport', POCSAG: 'POCSAG', DPMR: 'dPMR'};
 
 // Identifier types the editor has fields for: [JSON name, label, kind].  Kinds: talkgroup (in the protocol's
 // format), number (decimal, or hexadecimal with 0x), hex, text.  Other types are edited as JSON.
@@ -30,6 +30,8 @@ const ID_TYPES = {
     fields: [['mcc', 'MCC', 'number'], ['mnc', 'MNC', 'number'], ['value', 'Talkgroup', 'number']]},
   tetraRadio: {label: 'TETRA radio (MCC/MNC)', protocol: 'TETRA',
     fields: [['mcc', 'MCC', 'number'], ['mnc', 'MNC', 'number'], ['value', 'Radio', 'number']]},
+  dmrTimeslotTalkgroup: {label: 'DMR talkgroup (one timeslot)', protocol: 'DMR',
+    fields: [['value', 'Talkgroup', 'talkgroup'], ['timeslot', 'Timeslot (1 or 2)', 'number']]},
   nxdnTypeDTalkgroup: {label: 'NXDN Type-D talkgroup', protocol: 'NXDN', fields: [['value', 'Talkgroup', 'number']]},
   nxdnTypeDTalkgroupRange: {label: 'NXDN Type-D talkgroup range', protocol: 'NXDN',
     fields: [['min', 'From', 'number'], ['max', 'To', 'number']]},
@@ -38,6 +40,7 @@ const ID_TYPES = {
     fields: [['min', 'From', 'number'], ['max', 'To', 'number']]},
   statusID: {label: 'P25 user status', fields: [['status', 'Status', 'number']]},
   unitStatusID: {label: 'P25 unit status', fields: [['status', 'Status', 'number']]},
+  callsign: {label: 'Callsign', fields: [['callsign', 'Callsign', 'text']]},
   esn: {label: 'ESN', fields: [['esn', 'ESN', 'text']]},
   dcs: {label: 'DCS code', fields: [['code', 'Code (for example N023)', 'text']]}
 };
@@ -142,6 +145,8 @@ function describeId(id) {
     case 'p25FullyQualifiedRadio':
       return 'P25 ' + (id.type.endsWith('Radio') ? 'radio ' : 'TG ') + formatField('hex', null, id.wacn) + '.' +
         formatField('hex', null, id.system) + '.' + id.value;
+    case 'dmrTimeslotTalkgroup':
+      return 'DMR TG ' + tg(id.value) + ' slot ' + id.timeslot;
     case 'tetraTalkgroup':
     case 'tetraRadio':
       return 'TETRA ' + (id.type.endsWith('Radio') ? 'radio ' : 'TG ') + id.mcc + '-' + id.mnc + '-' + id.value;
