@@ -73,6 +73,11 @@ public class SurveyModel
     private final boolean mReadOnly;
     private final List<Listener> mListeners = new CopyOnWriteArrayList<>();
     private boolean mSaveScheduled;
+    /**
+     * Held while copying and writing the results, so that writes from the survey thread and the scheduled thread pool
+     * don't overlap, and an older copy doesn't replace a newer one
+     */
+    private final Object mSaveLock = new Object();
     private int mNextId;
 
     /**
@@ -764,21 +769,24 @@ public class SurveyModel
      */
     private void write()
     {
-        SurveyResults copy;
+        synchronized(mSaveLock)
+        {
+            SurveyResults copy;
 
-        synchronized(this)
-        {
-            mSaveScheduled = false;
-            copy = new SurveyResults(mResults);
-        }
+            synchronized(this)
+            {
+                mSaveScheduled = false;
+                copy = new SurveyResults(mResults);
+            }
 
-        try
-        {
-            copy.save(getResultsFile());
-        }
-        catch(IOException e)
-        {
-            mLog.error("Unable to save survey results to " + getResultsFile(), e);
+            try
+            {
+                copy.save(getResultsFile());
+            }
+            catch(IOException e)
+            {
+                mLog.error("Unable to save survey results to " + getResultsFile(), e);
+            }
         }
     }
 

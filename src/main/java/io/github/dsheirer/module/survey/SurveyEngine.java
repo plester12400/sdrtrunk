@@ -143,7 +143,8 @@ public class SurveyEngine
     //Run before the survey tunes to another window, to release channels that can't move with the tuner
     private volatile Runnable mBeforeRetune;
     private volatile boolean mSourceEnded;
-    private Thread mThread;
+    private volatile Thread mThread;
+    private volatile boolean mEnded;
     private final Map<Integer,RunningAnalysis> mAnalyses = new LinkedHashMap<>();
     private final Map<Integer,SurveyChannelCapture> mCaptures = new LinkedHashMap<>();
     private final Map<Integer,ChunkAnalysis> mChunkAnalyses = new LinkedHashMap<>();
@@ -284,7 +285,7 @@ public class SurveyEngine
     public boolean isRunning()
     {
         Thread thread = mThread;
-        return thread != null && thread.isAlive();
+        return thread != null && !mEnded && thread.isAlive();
     }
 
     /**
@@ -426,6 +427,7 @@ public class SurveyEngine
     {
         TunerController controller = mTuner.getTunerController();
         boolean reserved = false;
+        boolean listening = false;
         SurveyResults.State endState = SurveyResults.State.STOPPED;
         String endMessage = "Stopped";
 
@@ -441,18 +443,33 @@ public class SurveyEngine
                 waitForSchedule();
             }
 
-            if(mTuner.getChannelSourceManager().getTunerChannelCount() > 0)
-            {
-                throw new SurveyException("The tuner is in use by " +
-                    mTuner.getChannelSourceManager().getTunerChannelCount() + " channel(s). Choose an idle tuner.");
-            }
-
             if(!mTuner.reserve(RESERVATION))
             {
                 throw new SurveyException("The tuner is reserved by " + mTuner.getReservation());
             }
 
             reserved = true;
+
+            //Count the channels after reserving, so that a playlist channel can't start between the two.  The tuner
+            //manager checks the reservation and sources the channel under the same lock.
+            int channelCount;
+            controller.getLock().lock();
+
+            try
+            {
+                channelCount = mTuner.getChannelSourceManager().getTunerChannelCount();
+            }
+            finally
+            {
+                controller.getLock().unlock();
+            }
+
+            if(channelCount > 0)
+            {
+                throw new SurveyException("The tuner is in use by " + channelCount +
+                    " channel(s). Choose an idle tuner.");
+            }
+
             int threads = Math.max(1, mConfiguration.getMaxConcurrentAnalyses());
             AtomicInteger threadNumber = new AtomicInteger();
             mAnalysisExecutor = Executors.newFixedThreadPool(threads, runnable -> {
@@ -512,6 +529,7 @@ public class SurveyEngine
 
             //Starts the tuner's sample stream, which the auto gain measures.  It ignores the samples until a window's
             //detector is running.
+            listening = true;
             controller.addBufferListener(mBufferListener);
 
             if(!mRecording && mConfiguration.isAutoGain())
@@ -578,8 +596,10 @@ public class SurveyEngine
         }
         finally
         {
-            stopAnalyses();
-            finishCaptures();
+            //Each step runs even when another fails, e.g. on a tuner that was unplugged, so that the tuner is always
+            //released and the survey always ends
+            cleanup(this::stopAnalyses);
+            cleanup(this::finishCaptures);
             mDetector = null;
 
             if(mPacer != null)
@@ -596,35 +616,58 @@ public class SurveyEngine
 
             if(mVoice != null)
             {
-                mVoice.dispose();
+                cleanup(mVoice::dispose);
                 mVoice = null;
             }
 
-            if(controller != null)
+            if(listening)
             {
-                controller.removeBufferListener(mBufferListener);
+                cleanup(() -> controller.removeBufferListener(mBufferListener));
             }
 
             restoreGain();
 
             if(reserved)
             {
-                mTuner.release(RESERVATION);
+                controller.setFrequencyHeld(false);
+                cleanup(() -> mTuner.release(RESERVATION));
             }
 
-            long time = now();
-            long usage = mDiskBudget.measure();
-            mModel.updateSurvey(results -> {
-                results.setEndTime(time);
-                results.setDiskUsageBytes(usage);
+            SurveyResults.State state = endState;
+            String message = endMessage;
+            cleanup(() -> {
+                long time = now();
+                long usage = mDiskBudget.measure();
+                mModel.updateSurvey(results -> {
+                    results.setEndTime(time);
+                    results.setDiskUsageBytes(usage);
+                });
+                mModel.setState(state, mStatusPrefix + message);
+                mModel.save();
             });
-            mModel.setState(endState, mStatusPrefix + endMessage);
-            mModel.save();
+
+            //Ended before the listeners are told, so that they don't see a running survey
+            mEnded = true;
 
             for(Listener<SurveyEngine> listener: mCompletionListeners)
             {
                 listener.receive(this);
             }
+        }
+    }
+
+    /**
+     * Runs a step of the survey's end, and logs its error rather than leaving out the steps after it
+     */
+    private static void cleanup(Runnable step)
+    {
+        try
+        {
+            step.run();
+        }
+        catch(RuntimeException e)
+        {
+            mLog.error("Error ending the survey", e);
         }
     }
 
@@ -845,6 +888,7 @@ public class SurveyEngine
 
             try
             {
+                controller.setFrequencyHeld(false);
                 controller.setFrequency(window.center());
             }
             catch(SourceException e)
@@ -857,6 +901,8 @@ public class SurveyEngine
             Thread.sleep(SETTLE_MILLIS);
         }
 
+        //A channel near the window's edge or the center spike would otherwise retune the tuner, which moves the window
+        controller.setFrequencyHeld(true);
         long dwellMillis = mConfiguration.getDwellSeconds() * 1000L;
         long windowStart = System.currentTimeMillis();
         long lastNewSignal = windowStart;
@@ -965,6 +1011,11 @@ public class SurveyEngine
 
                     onAirCount = onAir.size();
                     collectAnalyses();
+                    //Only the signals that the tuner can source a channel for without a retune
+                    onAir.removeIf(id -> {
+                        SurveyEntry entry = mModel.getEntry(id);
+                        return entry == null || !isSourceable(entry.getFrequency());
+                    });
                     collectChunkAnalyses();
                     updateCaptures(onAir);
                     startAnalyses(onAir);
@@ -1061,7 +1112,7 @@ public class SurveyEngine
 
         for(SurveyEntry entry: mModel.getEntries(window.low(), window.high()))
         {
-            if(!isAccounted(entry))
+            if(isSourceable(entry.getFrequency()) && !isAccounted(entry))
             {
                 pending++;
             }
@@ -1171,13 +1222,38 @@ public class SurveyEngine
 
         for(SurveyEntry entry: mModel.getEntries(window.low(), window.high()))
         {
-            if(!isAccounted(entry))
+            if(isSourceable(entry.getFrequency()) && !isAccounted(entry))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Indicates if the tuner can source an analysis channel at the frequency from its current center frequency
+     */
+    private boolean isSourceable(long frequency)
+    {
+        TunerController controller = mTuner.getTunerController();
+        return isSourceable(frequency, controller.getFrequency(), controller.getUsableHalfBandwidth(),
+            controller.hasMiddleUnusableBandwidth() ? controller.getMiddleUnusableHalfBandwidth() : 0);
+    }
+
+    /**
+     * Indicates if an analysis channel at the frequency fits the tuner's usable bandwidth, clear of the center spike
+     * @param frequency of the channel, in Hertz
+     * @param center frequency of the tuner, in Hertz
+     * @param usableHalf of the tuner's usable bandwidth, in Hertz
+     * @param middleHalf of the unusable bandwidth at the center, in Hertz, or 0
+     */
+    static boolean isSourceable(long frequency, long center, long usableHalf, long middleHalf)
+    {
+        long offset = Math.abs(frequency - center);
+        //One Hertz more than half the channel, for rounding
+        long half = LiveSignalAnalysis.CHANNEL_BANDWIDTH / 2 + 1;
+        return offset + half <= usableHalf && (middleHalf <= 0 || offset - half > middleHalf);
     }
 
     /**

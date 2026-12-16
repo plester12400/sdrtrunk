@@ -143,6 +143,11 @@ public class TunersController
 
         TunerController controller = tuner.getTuner().getTunerController();
 
+        if(tuner.getTuner().isReserved())
+        {
+            throw ApiException.conflict("The tuner is reserved by " + tuner.getTuner().getReservation());
+        }
+
         if(controller.isLockedSampleRate())
         {
             throw ApiException.conflict("Channels are using the tuner, so its frequency is locked");

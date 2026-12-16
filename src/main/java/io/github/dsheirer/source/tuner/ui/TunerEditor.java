@@ -505,6 +505,14 @@ public abstract class TunerEditor<T extends Tuner,C extends TunerConfiguration> 
         }
 
         Tuner tuner = getTuner();
+
+        //The reservation holder, e.g. a survey, holds the frequency itself and needs a steady gain
+        if(tuner.isReserved())
+        {
+            mOptimizeGainStatusLabel.setText("The tuner is reserved by " + tuner.getReservation());
+            return;
+        }
+
         GainOptimizer optimizer = new GainOptimizer(ladder, tuner.getTunerController().getNoiseFloorEstimator(),
             () -> tuner.getChannelSourceManager().getTunerChannels(),
             message -> runOnFxThread(() -> {

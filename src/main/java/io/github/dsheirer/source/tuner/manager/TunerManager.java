@@ -41,6 +41,8 @@ import io.github.dsheirer.source.mixer.MixerManager;
 import io.github.dsheirer.source.tuner.TunerClass;
 import io.github.dsheirer.source.tuner.TunerFactory;
 import io.github.dsheirer.source.tuner.TunerType;
+import io.github.dsheirer.source.tuner.Tuner;
+import io.github.dsheirer.source.tuner.TunerController;
 import io.github.dsheirer.source.tuner.channel.ChannelSpecification;
 import io.github.dsheirer.source.tuner.channel.MultiFrequencyTunerChannelSource;
 import io.github.dsheirer.source.tuner.channel.TunerChannel;
@@ -626,6 +628,27 @@ public class TunerManager implements IDiscoveredTunerStatusListener, ChannelSour
     }
 
     /**
+     * Obtains a channel from the tuner unless it's reserved.  The check and the channel are under the tuner
+     * controller's lock, so that a reservation holder that finds the tuner idle under the lock keeps it.
+     */
+    private static TunerChannelSource getUnreservedSource(Tuner tuner, TunerChannel tunerChannel,
+                                                          ChannelSpecification channelSpecification, String threadName)
+    {
+        TunerController controller = tuner.getTunerController();
+        controller.getLock().lock();
+
+        try
+        {
+            return tuner.isReserved() ? null :
+                tuner.getChannelSourceManager().getSource(tunerChannel, channelSpecification, threadName);
+        }
+        finally
+        {
+            controller.getLock().unlock();
+        }
+    }
+
+    /**
      * Iterates current available tuners to get a tuner channel source for the specified frequency and bandwidth
      * @param tunerChannel requested
      * @param channelSpecification from the decoder
@@ -652,7 +675,7 @@ public class TunerManager implements IDiscoveredTunerStatusListener, ChannelSour
                 {
                     try
                     {
-                        source = discoveredTuner.getTuner().getChannelSourceManager().getSource(tunerChannel,
+                        source = getUnreservedSource(discoveredTuner.getTuner(), tunerChannel,
                                 channelSpecification, threadName);
 
                         if(source != null)
@@ -685,7 +708,7 @@ public class TunerManager implements IDiscoveredTunerStatusListener, ChannelSour
                 {
                     try
                     {
-                        source = discoveredTuner.getTuner().getChannelSourceManager().getSource(tunerChannel,
+                        source = getUnreservedSource(discoveredTuner.getTuner(), tunerChannel,
                                 channelSpecification, threadName);
 
                         if(source != null)
