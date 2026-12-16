@@ -40,6 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -190,5 +192,21 @@ public class SurveyEngineTest
         assertEquals(0.0, model.getSearchLimit(model.getEntry(ids.get(2))), "no neighbor");
         assertTrue(SurveyModel.isNeighbor(weaker, snapshot(852_975_000)));
         assertFalse(SurveyModel.isNeighbor(weaker, snapshot(852_962_500)));
+    }
+
+    @Test
+    void warnsWhenTheTunerCantCoverTheRange()
+    {
+        List<SurveyConfiguration.FrequencyRange> ranges =
+            List.of(new SurveyConfiguration.FrequencyRange(851_000_000, 860_000_000));
+
+        assertNull(SurveyManager.getCoverageWarning(ranges, 3_180_000, 1_782_030_000));
+        assertNull(SurveyManager.getCoverageWarning(ranges, 851_000_000, 860_000_000), "exactly covered");
+        String warning = SurveyManager.getCoverageWarning(ranges, 3_180_000, 853_700_000);
+        assertTrue(warning.contains("853.7 - 860.0 MHz"), warning);
+        assertTrue(SurveyManager.getCoverageWarning(ranges, 855_400_000, 861_100_000).contains("851.0 - 855.4 MHz"));
+        assertEquals(2, SurveyEngine.getUncovered(ranges, 852_000_000, 853_000_000).size(), "both ends");
+        assertThrows(IllegalStateException.class,
+            () -> SurveyManager.getCoverageWarning(ranges, 3_180_000, 800_000_000));
     }
 }

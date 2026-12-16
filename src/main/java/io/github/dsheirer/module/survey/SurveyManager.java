@@ -30,6 +30,7 @@ import io.github.dsheirer.source.tuner.manager.TunerManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.DecimalFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -145,6 +146,65 @@ public class SurveyManager
         }
 
         return names;
+    }
+
+    /**
+     * Warning to show before a live survey starts when the tuner's frequency limits leave out part of its ranges
+     * @param configuration of the survey
+     * @return warning, or null when the tuner covers the ranges, or isn't available, which start() reports
+     * @throws IllegalStateException when the tuner covers none of the ranges
+     */
+    public String getCoverageWarning(SurveyConfiguration configuration)
+    {
+        if(configuration.getSource() != SurveyConfiguration.Source.LIVE || configuration.getRanges().isEmpty())
+        {
+            return null;
+        }
+
+        DiscoveredTuner discoveredTuner = mTunerManager.getDiscoveredTuner(configuration.getTunerName());
+        Tuner tuner = discoveredTuner != null ? discoveredTuner.getTuner() : null;
+
+        if(tuner == null)
+        {
+            return null;
+        }
+
+        return getCoverageWarning(configuration.getRanges(), tuner.getTunerController().getMinimumFrequency(),
+            tuner.getTunerController().getMaximumFrequency());
+    }
+
+    /**
+     * Warning when the tuner's limits leave out part of the ranges, or null
+     * @throws IllegalStateException when the tuner covers none of the ranges
+     */
+    static String getCoverageWarning(List<SurveyConfiguration.FrequencyRange> ranges, long minimum, long maximum)
+    {
+        List<SurveyConfiguration.FrequencyRange> uncovered = SurveyEngine.getUncovered(ranges, minimum, maximum);
+
+        if(uncovered.isEmpty())
+        {
+            return null;
+        }
+
+        DecimalFormat mhz = new DecimalFormat("0.0#####");
+        String limits = "This tuner is limited to " + mhz.format(minimum / 1E6) + " - " + mhz.format(maximum / 1E6) +
+            " MHz.";
+        String change = "To cover it, choose another tuner, or change this tuner's minimum and maximum frequency in " +
+            "the Tuners tab.";
+
+        if(uncovered.equals(ranges))
+        {
+            throw new IllegalStateException(limits + "  That's outside the survey's frequency ranges.  " + change);
+        }
+
+        List<String> parts = new ArrayList<>();
+
+        for(SurveyConfiguration.FrequencyRange part: uncovered)
+        {
+            parts.add(mhz.format(part.minimum() / 1E6) + " - " + mhz.format(part.maximum() / 1E6) + " MHz");
+        }
+
+        return limits + "  The survey will leave out " + String.join(", ", parts) + ".  " + change;
     }
 
     /**

@@ -2204,6 +2204,40 @@ public class SurveyEngine
     }
 
     /**
+     * Parts of the ranges outside the tuner's frequency limits, which plan() leaves out
+     * @param ranges to cover
+     * @param minimumFrequency that the tuner can tune
+     * @param maximumFrequency that the tuner can tune
+     * @return parts not covered, in the order of the ranges, or an empty list when the tuner covers everything
+     */
+    public static List<SurveyConfiguration.FrequencyRange> getUncovered(List<SurveyConfiguration.FrequencyRange> ranges,
+                                                                        long minimumFrequency, long maximumFrequency)
+    {
+        List<SurveyConfiguration.FrequencyRange> uncovered = new ArrayList<>();
+
+        for(SurveyConfiguration.FrequencyRange range: ranges)
+        {
+            if(range.maximum() <= minimumFrequency || range.minimum() >= maximumFrequency)
+            {
+                uncovered.add(range);
+                continue;
+            }
+
+            if(range.minimum() < minimumFrequency)
+            {
+                uncovered.add(new SurveyConfiguration.FrequencyRange(range.minimum(), minimumFrequency));
+            }
+
+            if(range.maximum() > maximumFrequency)
+            {
+                uncovered.add(new SurveyConfiguration.FrequencyRange(maximumFrequency, range.maximum()));
+            }
+        }
+
+        return uncovered;
+    }
+
+    /**
      * A tuner window
      * @param center frequency to tune, in Hertz
      * @param low frequency of the window's survey range, in Hertz

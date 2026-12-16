@@ -71,6 +71,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -1346,7 +1347,15 @@ public class SurveyView extends VBox
     {
         try
         {
-            mSurveyManager.start(getConfiguration());
+            SurveyConfiguration configuration = getConfiguration();
+            String warning = mSurveyManager.getCoverageWarning(configuration);
+
+            if(warning != null && !confirmCoverage(warning))
+            {
+                return;
+            }
+
+            mSurveyManager.start(configuration);
         }
         catch(Exception e)
         {
@@ -1355,6 +1364,18 @@ public class SurveyView extends VBox
             alert.initOwner(getScene() != null ? getScene().getWindow() : null);
             alert.show();
         }
+    }
+
+    /**
+     * Asks whether to start a survey that the tuner covers only part of
+     */
+    private boolean confirmCoverage(String warning)
+    {
+        ButtonType surveyAnyway = new ButtonType("Survey Anyway", ButtonBar.ButtonData.OK_DONE);
+        Alert alert = new Alert(Alert.AlertType.WARNING, warning, surveyAnyway, ButtonType.CANCEL);
+        alert.setHeaderText("The tuner can't cover the whole range");
+        alert.initOwner(getScene() != null ? getScene().getWindow() : null);
+        return alert.showAndWait().orElse(ButtonType.CANCEL) == surveyAnyway;
     }
 
     private void openSurvey()
