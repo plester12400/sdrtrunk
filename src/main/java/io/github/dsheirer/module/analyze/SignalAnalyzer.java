@@ -108,8 +108,20 @@ public class SignalAnalyzer implements Listener<ComplexSamples>
      */
     public SignalAnalyzer(double sampleRate, double usableBandwidth)
     {
+        this(sampleRate, usableBandwidth, 0.0);
+    }
+
+    /**
+     * Constructs an instance
+     * @param sampleRate of the channel samples
+     * @param usableBandwidth in Hertz of the channel, centered, where the channel filter passes the signal
+     * @param searchLimit most distance in Hertz from the channel center to search for the signal, or 0 to search the
+     * usable bandwidth
+     */
+    public SignalAnalyzer(double sampleRate, double usableBandwidth, double searchLimit)
+    {
         mSampleRate = sampleRate;
-        mCenterer = new SignalCenterer(sampleRate, usableBandwidth);
+        mCenterer = new SignalCenterer(sampleRate, usableBandwidth, searchLimit);
         mSnapshot = createSnapshot();
     }
 

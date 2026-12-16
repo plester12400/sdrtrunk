@@ -2005,7 +2005,7 @@ public class SurveyEngine
                         {
                             result.compareAndSet(null, snapshot);
                         }
-                    });
+                    }, mModel.getSearchLimit(entry));
                 mAnalyses.put(entry.getId(), new RunningAnalysis(analysis, System.currentTimeMillis(), result));
                 mModel.updateEntry(entry.getId(), e -> e.setStatus(SurveyEntry.Status.ANALYZING));
                 analysis.start();
@@ -2057,13 +2057,14 @@ public class SurveyEngine
 
     /**
      * Applies an analysis result to its entry, or to the entry at its frequency when the entry was merged into another
-     * row during the analysis
+     * row during the analysis.  An entry with a search bandwidth accepts a signal anywhere within it; any other entry
+     * refuses a result that measured a neighboring signal.
      */
     private void applyAnalysis(int id, long frequency, AnalysisSnapshot snapshot, long time)
     {
         java.util.function.Consumer<SurveyEntry> change = e -> {
             if(snapshot != null && snapshot.state() == AnalysisState.COMPLETE && SurveyFingerprint.hasSignal(snapshot) &&
-               isWithinSearch(e, snapshot))
+               isWithinSearch(e, snapshot) && (e.getSearchBandwidth() > 0 || !SurveyModel.isNeighbor(e, snapshot)))
             {
                 SurveyFingerprint.apply(e, snapshot, time);
             }
