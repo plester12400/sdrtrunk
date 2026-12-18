@@ -24,7 +24,9 @@ import io.github.dsheirer.alias.Alias;
 import io.github.dsheirer.alias.id.AliasID;
 import io.github.dsheirer.alias.action.AliasAction;
 import io.github.dsheirer.controller.channel.Channel;
+import io.github.dsheirer.module.decode.analog.DecodeConfigAnalog;
 import io.github.dsheirer.module.decode.config.AuxDecodeConfiguration;
+import io.github.dsheirer.module.decode.config.DecodeConfigFMDemodulator;
 import io.github.dsheirer.module.decode.config.DecodeConfiguration;
 import io.github.dsheirer.module.log.config.EventLogConfiguration;
 import io.github.dsheirer.record.config.RecordConfiguration;
@@ -33,6 +35,8 @@ import io.github.dsheirer.web.api.ApiException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Editable representations of channels and aliases, and their versions.  The nested configurations use the field
@@ -103,6 +107,7 @@ public final class PlaylistConfig
             AuxDecodeConfiguration aux = parse(auxDecode, AuxDecodeConfiguration.class, "auxDecode", errors);
             EventLogConfiguration log = parse(eventLog, EventLogConfiguration.class, "eventLog", errors);
             RecordConfiguration rec = parse(record, RecordConfiguration.class, "record", errors);
+            checkBandwidth(decode, decodeConfiguration, errors);
 
             if(!errors.isEmpty())
             {
@@ -112,6 +117,29 @@ public final class PlaylistConfig
             return new Parsed(this, sourceConfiguration, decodeConfiguration,
                 aux != null ? aux : new AuxDecodeConfiguration(), log != null ? log : new EventLogConfiguration(),
                 rec != null ? rec : new RecordConfiguration());
+        }
+
+        /**
+         * Adds an error when the decode bandwidth is one that the decoder can't process.  Checks the request's value,
+         * since some decoders replace an unsupported value with their default instead of keeping it.
+         */
+        private static void checkBandwidth(JsonNode decode, DecodeConfiguration configuration,
+                                           List<ApiException.FieldError> errors)
+        {
+            Set<DecodeConfigAnalog.Bandwidth> supported = getSupportedBandwidths(configuration);
+
+            if(supported == null || decode == null || !decode.hasNonNull("bandwidth"))
+            {
+                return;
+            }
+
+            String value = decode.get("bandwidth").asText();
+
+            if(supported.stream().noneMatch(bandwidth -> bandwidth.name().equals(value)))
+            {
+                errors.add(new ApiException.FieldError("decode.bandwidth", "must be one of " +
+                    supported.stream().map(Enum::name).collect(Collectors.joining(", "))));
+            }
         }
 
         private static <T> T parse(JsonNode node, Class<T> type, String field, List<ApiException.FieldError> errors)
@@ -271,5 +299,25 @@ public final class PlaylistConfig
     private static String blankToNull(String text)
     {
         return text == null || text.isBlank() ? null : text.trim();
+    }
+
+    /**
+     * Channel bandwidths that a decode configuration can process
+     * @param configuration of a decoder, or null
+     * @return supported bandwidths, or null when the decoder has no bandwidth setting
+     */
+    public static Set<DecodeConfigAnalog.Bandwidth> getSupportedBandwidths(Object configuration)
+    {
+        if(configuration instanceof DecodeConfigAnalog analog)
+        {
+            return analog.getSupportedBandwidths();
+        }
+
+        if(configuration instanceof DecodeConfigFMDemodulator fm)
+        {
+            return fm.getSupportedBandwidths();
+        }
+
+        return null;
     }
 }

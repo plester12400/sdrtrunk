@@ -189,6 +189,44 @@ public class PlaylistServiceTest
     }
 
     @Test
+    void decoderMustSupportTheBandwidth()
+    {
+        //NBFM can't process 15 kHz: refused when created, instead of failing when the channel starts
+        ChannelConfig fifteen = withBandwidth(nbfm("Repeater", 444_950_000), "BW_15_0");
+        ApiException e = assertThrows(ApiException.class, () -> mService.createChannel(fifteen));
+        assertEquals(400, e.getStatus());
+        assertEquals(List.of("decode.bandwidth"), e.getErrors().stream().map(ApiException.FieldError::field).toList());
+        assertTrue(mChannelModel.getChannels().isEmpty());
+
+        Versioned<ChannelConfig> created = mService.createChannel(withBandwidth(nbfm("Repeater", 444_950_000),
+            "BW_7_5"));
+        assertEquals("BW_7_5", created.value().decode().get("bandwidth").asText());
+
+        //...or patched
+        ObjectNode patch = MAPPER.createObjectNode();
+        patch.putObject("decode").put("bandwidth", "BW_15_0");
+        assertEquals(400, assertThrows(ApiException.class, () ->
+            mService.patchChannel(created.value().id(), "*", patch)).getStatus());
+
+        //MPT-1327 would replace an unsupported value with 12.5 kHz without saying so
+        ObjectNode mpt = (ObjectNode)PlaylistJson.toTree(DecoderFactory.getDecodeConfiguration(DecoderType.MPT1327));
+        mpt.put("bandwidth", "BW_7_5");
+        ChannelConfig control = nbfm("Control", 453_000_000);
+        assertEquals(400, assertThrows(ApiException.class, () -> mService.createChannel(new ChannelConfig(null,
+            control.name(), null, null, null, null, null, null, control.source(), mpt, null, null, null)))
+            .getStatus());
+    }
+
+    private static ChannelConfig withBandwidth(ChannelConfig config, String bandwidth)
+    {
+        ObjectNode decode = ((ObjectNode)config.decode()).deepCopy();
+        decode.put("bandwidth", bandwidth);
+        return new ChannelConfig(config.id(), config.name(), config.system(), config.site(), config.aliasList(),
+            config.autoStart(), config.autoStartOrder(), config.autoAddTalkerAliases(), config.source(), decode,
+            config.auxDecode(), config.eventLog(), config.record());
+    }
+
+    @Test
     void startNeedsChannelProcessing()
     {
         int id = mService.createChannel(nbfm("Dispatch", 453_850_000)).value().id();

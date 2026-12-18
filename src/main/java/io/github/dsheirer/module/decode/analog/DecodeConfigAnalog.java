@@ -23,6 +23,7 @@ import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import io.github.dsheirer.module.decode.config.DecodeConfiguration;
 import io.github.dsheirer.source.tuner.channel.ChannelSpecification;
 import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Decoder configuration for an squelching analog channel
@@ -41,6 +42,13 @@ public abstract class DecodeConfigAnalog extends DecodeConfiguration
     }
 
     protected abstract Bandwidth getDefaultBandwidth();
+
+    /**
+     * Channel bandwidths that this decoder can process.  Other values fail when the channel starts.
+     * @return a copy of the supported bandwidths
+     */
+    @JsonIgnore
+    public abstract Set<Bandwidth> getSupportedBandwidths();
 
     /**
      * Channel bandwidth

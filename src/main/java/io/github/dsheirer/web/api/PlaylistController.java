@@ -22,9 +22,11 @@ package io.github.dsheirer.web.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.dsheirer.module.decode.DecoderFactory;
 import io.github.dsheirer.module.decode.DecoderType;
+import io.github.dsheirer.module.decode.analog.DecodeConfigAnalog;
 import io.github.dsheirer.web.account.AccountService;
 import io.github.dsheirer.web.auth.AccessManager;
 import io.github.dsheirer.web.auth.Permission;
+import io.github.dsheirer.web.playlist.PlaylistConfig;
 import io.github.dsheirer.web.playlist.PlaylistConfig.AliasConfig;
 import io.github.dsheirer.web.playlist.PlaylistConfig.ChannelConfig;
 import io.github.dsheirer.web.playlist.PlaylistJson;
@@ -40,6 +42,7 @@ import io.javalin.openapi.OpenApiRequestBody;
 import io.javalin.openapi.OpenApiResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static io.github.dsheirer.web.api.ApiSupport.API_V1;
 
@@ -220,7 +223,7 @@ public class PlaylistController
                 JsonNode defaults = PlaylistJson.toTree(configuration);
                 return new DecoderView(type.name(), type.getDisplayString(),
                     type.getProtocol() != null ? type.getProtocol().name() : null, defaults,
-                    fields(configuration.getClass(), defaults));
+                    fields(configuration, defaults));
             })
             .toList();
         ctx.json(new Page<>(decoders, null));
@@ -238,10 +241,21 @@ public class PlaylistController
     /**
      * Fields of a decode configuration in the order of its JSON, without the type discriminator
      */
-    private static List<TunerOptions.FieldOption> fields(Class<?> type, JsonNode defaults)
+    private static List<TunerOptions.FieldOption> fields(Object configuration, JsonNode defaults)
     {
-        Map<String,TunerOptions.FieldOption> all = TunerOptions.fromDescription(PlaylistJson.introspect(type),
-            List.of());
+        Map<String,TunerOptions.FieldOption> all = TunerOptions.fromDescription(
+            PlaylistJson.introspect(configuration.getClass()), List.of());
+        Set<DecodeConfigAnalog.Bandwidth> bandwidths = PlaylistConfig.getSupportedBandwidths(configuration);
+        TunerOptions.FieldOption bandwidth = all.get("bandwidth");
+
+        //The bandwidth enum lists every decoder's bandwidths: offer only the ones that this decoder supports
+        if(bandwidths != null && bandwidth != null && bandwidth.choices() != null)
+        {
+            all.put("bandwidth", bandwidth.withChoices(bandwidth.choices().stream()
+                .filter(choice -> bandwidths.stream().anyMatch(b -> b.name().equals(choice.value().asText())))
+                .toList()));
+        }
+
         List<TunerOptions.FieldOption> ordered = new java.util.ArrayList<>();
         defaults.fieldNames().forEachRemaining(name -> {
             if(!"type".equals(name) && all.containsKey(name))
