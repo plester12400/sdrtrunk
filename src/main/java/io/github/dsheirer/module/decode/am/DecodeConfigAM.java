@@ -24,6 +24,8 @@ import io.github.dsheirer.dsp.squelch.ISquelchConfiguration;
 import io.github.dsheirer.module.decode.DecoderType;
 import io.github.dsheirer.module.decode.analog.DecodeConfigAnalog;
 import io.github.dsheirer.source.tuner.channel.ChannelSpecification;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * AM decoder configuration
@@ -48,6 +50,16 @@ public class DecodeConfigAM extends DecodeConfigAnalog implements ISquelchConfig
     protected Bandwidth getDefaultBandwidth()
     {
         return DEFAULT_BANDWIDTH;
+    }
+
+    /**
+     * Channel bandwidths that getChannelSpecification() supports
+     */
+    @JsonIgnore
+    @Override
+    public Set<Bandwidth> getSupportedBandwidths()
+    {
+        return EnumSet.copyOf(Bandwidth.AM_BANDWIDTHS);
     }
 
     /**

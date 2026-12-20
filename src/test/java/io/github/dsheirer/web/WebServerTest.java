@@ -36,6 +36,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -177,6 +178,30 @@ public class WebServerTest
         return client;
     }
 
+    /**
+     * Bandwidth choices of a decoder in a GET /decoders response
+     */
+    private static List<String> bandwidths(JsonNode decoders, String name)
+    {
+        for(JsonNode decoder: decoders.get("items"))
+        {
+            if(name.equals(decoder.get("decoder").asText()))
+            {
+                for(JsonNode field: decoder.get("fields"))
+                {
+                    if("bandwidth".equals(field.get("name").asText()))
+                    {
+                        List<String> values = new java.util.ArrayList<>();
+                        field.get("choices").forEach(choice -> values.add(choice.get("value").asText()));
+                        return values;
+                    }
+                }
+            }
+        }
+
+        throw new AssertionError("No bandwidth field for " + name);
+    }
+
     @Test
     void decodersDescribeTheirOptions() throws Exception
     {
@@ -216,6 +241,12 @@ public class WebServerTest
         org.junit.jupiter.api.Assertions.assertNotNull(modulation);
         assertEquals("enum", modulation.get("kind").asText());
         assertEquals(2, modulation.get("choices").size());
+
+        //Each analog decoder offers only the bandwidths that it can process
+        assertEquals(List.of("BW_7_5", "BW_12_5", "BW_25_0"), bandwidths(decoders.json(), "NBFM"));
+        assertEquals(List.of("BW_3_0", "BW_5_0", "BW_6_0", "BW_8_33", "BW_15_0", "BW_25_0"),
+            bandwidths(decoders.json(), "AM"));
+        assertEquals(List.of("BW_12_5", "BW_25_0"), bandwidths(decoders.json(), "MPT1327"));
 
         Response aux = admin.send("GET", "/api/v1/aux-decoders", null);
         assertEquals(200, aux.status());

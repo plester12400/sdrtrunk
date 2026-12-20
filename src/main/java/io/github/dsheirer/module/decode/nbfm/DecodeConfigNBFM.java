@@ -28,7 +28,9 @@ import io.github.dsheirer.module.decode.squelch.SquelchDecoderConfig;
 import io.github.dsheirer.source.tuner.channel.ChannelSpecification;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Decoder configuration for an NBFM channel.
@@ -69,6 +71,16 @@ public class DecodeConfigNBFM extends DecodeConfigAnalog
     protected Bandwidth getDefaultBandwidth()
     {
         return Bandwidth.BW_12_5;
+    }
+
+    /**
+     * Channel bandwidths that getChannelSpecification() supports
+     */
+    @JsonIgnore
+    @Override
+    public Set<Bandwidth> getSupportedBandwidths()
+    {
+        return EnumSet.copyOf(Bandwidth.FM_BANDWIDTHS);
     }
 
     /**

@@ -24,6 +24,7 @@ import io.github.dsheirer.module.decode.analog.DecodeConfigAnalog.Bandwidth;
 import io.github.dsheirer.module.demodulate.fm.FMDemodulatorModule;
 import io.github.dsheirer.source.tuner.channel.ChannelSpecification;
 import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Decode configuration for the decoders that use the FM demodulator module (LTR, LTR-Net, MPT-1327 and Passport), with
@@ -51,6 +52,16 @@ public abstract class DecodeConfigFMDemodulator extends DecodeConfiguration
     public void setBandwidth(Bandwidth bandwidth)
     {
         mBandwidth = BANDWIDTHS.contains(bandwidth) ? bandwidth : DEFAULT_BANDWIDTH;
+    }
+
+    /**
+     * Channel bandwidths that this decoder can process.  setBandwidth() replaces any other value with the default.
+     * @return a copy of the supported bandwidths
+     */
+    @JsonIgnore
+    public Set<Bandwidth> getSupportedBandwidths()
+    {
+        return EnumSet.copyOf(BANDWIDTHS);
     }
 
     /**
