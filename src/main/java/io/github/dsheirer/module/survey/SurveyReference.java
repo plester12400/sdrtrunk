@@ -333,6 +333,11 @@ public final class SurveyReference
             return mode.contains("ysf") || mode.contains("fusion") ? Agreement.FULL : Agreement.NONE;
         }
 
+        if(protocol.equals("M17"))
+        {
+            return mode.contains("m17") ? Agreement.FULL : Agreement.NONE;
+        }
+
         if(protocol.equals("dPMR"))
         {
             return mode.contains("dpmr") ? Agreement.FULL : Agreement.NONE;
@@ -369,9 +374,9 @@ public final class SurveyReference
             return telemetry || mode.equals("am") || mode.contains("acars") ? Agreement.FULL : Agreement.NONE;
         }
 
-        if(SurveyFingerprint.isDataMode(protocol, DataCandidate.Mode.AIS))
+        if(SurveyFingerprint.isDataMode(protocol, DataCandidate.Mode.AIS, DataCandidate.Mode.DGPS))
         {
-            if(telemetry || mode.contains("ais"))
+            if(telemetry || mode.contains(lower(protocol)))
             {
                 return Agreement.FULL;
             }

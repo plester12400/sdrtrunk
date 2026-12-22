@@ -34,6 +34,7 @@ import io.github.dsheirer.dsp.filter.iir.DeemphasisFilter;
 import io.github.dsheirer.filter.AllPassFilter;
 import io.github.dsheirer.filter.FilterSet;
 import io.github.dsheirer.filter.IFilter;
+import io.github.dsheirer.filter.SyncLossMessageFilter;
 import io.github.dsheirer.identifier.patch.PatchGroupManager;
 import io.github.dsheirer.message.IMessage;
 import io.github.dsheirer.message.MessageDirection;
@@ -41,6 +42,10 @@ import io.github.dsheirer.module.Module;
 import io.github.dsheirer.module.decode.am.AMDecoder;
 import io.github.dsheirer.module.decode.am.AMDecoderState;
 import io.github.dsheirer.module.decode.am.DecodeConfigAM;
+import io.github.dsheirer.module.decode.aprs.APRSDecoder;
+import io.github.dsheirer.module.decode.aprs.APRSDecoderState;
+import io.github.dsheirer.module.decode.aprs.APRSMessageFilter;
+import io.github.dsheirer.module.decode.aprs.DecodeConfigAPRS;
 import io.github.dsheirer.module.decode.config.AccessCodeFilter;
 import io.github.dsheirer.module.decode.config.AuxDecodeConfiguration;
 import io.github.dsheirer.module.decode.config.DecodeConfigJMBE;
@@ -68,6 +73,11 @@ import io.github.dsheirer.module.decode.dmr.channel.DmrRestLsn;
 import io.github.dsheirer.module.decode.dmr.message.DMRMessage;
 import io.github.dsheirer.module.decode.dmr.message.filter.DmrMessageFilterSet;
 import io.github.dsheirer.module.decode.event.DecodeEvent;
+import io.github.dsheirer.module.decode.dstar.DSTARDecoder;
+import io.github.dsheirer.module.decode.dstar.DSTARDecoderState;
+import io.github.dsheirer.module.decode.dstar.DSTARMessageFilter;
+import io.github.dsheirer.module.decode.dstar.DecodeConfigDSTAR;
+import io.github.dsheirer.module.decode.dstar.audio.DSTARAudioModule;
 import io.github.dsheirer.module.decode.edacs.DecodeConfigEDACS;
 import io.github.dsheirer.module.decode.edacs.EDACSAnalogTrafficDecoderState;
 import io.github.dsheirer.module.decode.edacs.EDACSDecoder;
@@ -104,6 +114,11 @@ import io.github.dsheirer.module.decode.moto.MotorolaTypeIIMessageFilter;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIITrafficChannelManager;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIITrafficDecoderState;
 import io.github.dsheirer.module.decode.moto.type.AnalogDeemphasis;
+import io.github.dsheirer.module.decode.m17.DecodeConfigM17;
+import io.github.dsheirer.module.decode.m17.M17Decoder;
+import io.github.dsheirer.module.decode.m17.M17DecoderState;
+import io.github.dsheirer.module.decode.m17.M17MessageFilter;
+import io.github.dsheirer.module.decode.m17.audio.M17AudioModule;
 import io.github.dsheirer.module.decode.mpt1327.DecodeConfigMPT1327;
 import io.github.dsheirer.module.decode.mpt1327.MPT1327Decoder;
 import io.github.dsheirer.module.decode.mpt1327.MPT1327DecoderState;
@@ -120,6 +135,12 @@ import io.github.dsheirer.module.decode.nxdn.NXDNTrafficChannelManager;
 import io.github.dsheirer.module.decode.nxdn.audio.NXDNAudioModule;
 import io.github.dsheirer.module.decode.nxdn.layer3.filter.NXDNMessageFilterSet;
 import io.github.dsheirer.module.decode.p25.P25TrafficChannelManager;
+import io.github.dsheirer.module.decode.dgps.DgpsDecoder;
+import io.github.dsheirer.module.decode.dgps.DgpsDecoderState;
+import io.github.dsheirer.module.decode.dgps.DgpsMessageFilter;
+import io.github.dsheirer.module.decode.fsk4.Fsk4BurstDecoder;
+import io.github.dsheirer.module.decode.fsk4.Fsk4BurstDecoderState;
+import io.github.dsheirer.module.decode.fsk4.Fsk4BurstMessageFilter;
 import io.github.dsheirer.module.decode.pager.PagerDecoder;
 import io.github.dsheirer.module.decode.pager.PagerDecoderState;
 import io.github.dsheirer.module.decode.pager.PagerMessageFilter;
@@ -151,6 +172,11 @@ import io.github.dsheirer.module.decode.tetra.TetraTrafficChannelManager;
 import io.github.dsheirer.module.decode.tetra.audio.TetraAudioModule;
 import io.github.dsheirer.module.decode.tetra.message.filter.TetraMessageFilterSet;
 import io.github.dsheirer.module.decode.tetra.phy.TetraMode;
+import io.github.dsheirer.module.decode.tetrapol.DecodeConfigTetrapol;
+import io.github.dsheirer.module.decode.tetrapol.TetrapolDecoder;
+import io.github.dsheirer.module.decode.tetrapol.TetrapolDecoderState;
+import io.github.dsheirer.module.decode.tetrapol.TetrapolMessageFilter;
+import io.github.dsheirer.module.decode.tetrapol.TetrapolTrafficChannelManager;
 import io.github.dsheirer.module.decode.ysf.DecodeConfigYSF;
 import io.github.dsheirer.module.decode.ysf.YSFDecoder;
 import io.github.dsheirer.module.decode.ysf.YSFDecoderState;
@@ -223,9 +249,16 @@ public class DecoderFactory
             case AM:
                 processAM(channel, modules, aliasList, decodeConfig);
                 break;
+            case APRS:
+                processAPRS(channel, modules, (DecodeConfigAPRS)decodeConfig);
+                break;
             case DMR:
                 processDMR(channel, settings, modules, aliasList, (DecodeConfigDMR)decodeConfig,
                     trafficChannelManager, channelDescriptor);
+                break;
+            case TETRAPOL:
+                processTetrapol(channel, modules, (DecodeConfigTetrapol)decodeConfig, trafficChannelManager,
+                    channelDescriptor);
                 break;
             case EDACS:
                 processEDACS(settings, channel, modules, aliasList, decodeConfig, trafficChannelManager,
@@ -263,11 +296,17 @@ public class DecoderFactory
                 processTetra(channel, settings, modules, aliasList, (DecodeConfigTetra)decodeConfig,
                     trafficChannelManager, channelDescriptor);
                 break;
+            case M17:
+                processM17(modules, aliasList, (DecodeConfigM17)decodeConfig);
+                break;
             case YSF:
                 processYSF(settings, modules, aliasList, (DecodeConfigYSF)decodeConfig);
                 break;
             case DPMR:
                 processDPMR(settings, modules, aliasList, (DecodeConfigDPMR)decodeConfig);
+                break;
+            case DSTAR:
+                processDSTAR(settings, modules, aliasList, (DecodeConfigDSTAR)decodeConfig);
                 break;
             default:
                 throw new IllegalArgumentException("Unknown decoder type [" + decodeConfig.getDecoderType().toString() + "]");
@@ -377,6 +416,51 @@ public class DecoderFactory
         DPMRAudioModule audioModule = new DPMRAudioModule(settings, aliasList);
         configureJMBEAudioModule(audioModule, decodeConfig);
         modules.add(audioModule);
+    }
+
+    /**
+     * Creates decoder modules for the APRS decoder, which doesn't have audio.
+     * @param channel configuration
+     * @param modules collection to add to
+     * @param decodeConfig for the channel
+     */
+    private static void processAPRS(Channel channel, List<Module> modules, DecodeConfigAPRS decodeConfig)
+    {
+        modules.add(new APRSDecoder());
+        modules.add(new APRSDecoderState());
+
+        SourceType sourceType = channel.getSourceConfiguration().getSourceType();
+
+        if(sourceType == SourceType.TUNER || sourceType == SourceType.TUNER_MULTIPLE_FREQUENCIES)
+        {
+            modules.add(new FMDemodulatorModule(decodeConfig.getChannelBandwidth()));
+        }
+    }
+
+    /**
+     * Creates the D-STAR decoder, AMBE audio module and decoder state.  The audio module precedes the decoder state so
+     * that it closes the audio of a transmission that has no end pattern before the decoder state updates the
+     * identifiers from the header of the next transmission.
+     */
+    private static void processDSTAR(Settings settings, List<Module> modules, AliasList aliasList,
+                                     DecodeConfigDSTAR decodeConfig)
+    {
+        modules.add(new DSTARDecoder(decodeConfig));
+        DSTARAudioModule audioModule = new DSTARAudioModule(settings, aliasList);
+        configureJMBEAudioModule(audioModule, decodeConfig);
+        modules.add(audioModule);
+        modules.add(new DSTARDecoderState());
+    }
+
+    /**
+     * Creates the M17 decoder, decoder state and audio module.  M17 uses the Codec 2 audio codec, which is built in, so
+     * it doesn't have JMBE library settings.
+     */
+    private static void processM17(List<Module> modules, AliasList aliasList, DecodeConfigM17 decodeConfig)
+    {
+        modules.add(new M17Decoder(decodeConfig));
+        modules.add(new M17DecoderState());
+        modules.add(new M17AudioModule(aliasList));
     }
 
     /**
@@ -806,6 +890,43 @@ public class DecoderFactory
     }
 
     /**
+     * Creates the TETRAPOL decoder modules.  A standard (control) channel has a traffic channel manager that follows
+     * the traffic channels it assigns, and a traffic channel's decoder state tears the traffic channel down when its
+     * call ends.
+     */
+    private static void processTetrapol(Channel channel, List<Module> modules, DecodeConfigTetrapol config,
+                                        TrafficChannelManager trafficChannelManager,
+                                        IChannelDescriptor channelDescriptor)
+    {
+        //Add a channel rotation monitor when we have multiple control channel frequencies specified
+        if(channel.getSourceConfiguration() instanceof SourceConfigTunerMultipleFrequency sctmf &&
+            sctmf.hasMultipleFrequencies())
+        {
+            List<State> activeStates = new ArrayList<>();
+            activeStates.add(State.CONTROL);
+            modules.add(new ChannelRotationMonitor(activeStates, sctmf.getFrequencyRotationDelay()));
+        }
+
+        modules.add(new TetrapolDecoder(config));
+
+        if(channel.getChannelType() == ChannelType.STANDARD)
+        {
+            TetrapolTrafficChannelManager tetrapolTCM = new TetrapolTrafficChannelManager(channel);
+            modules.add(tetrapolTCM);
+            modules.add(new TetrapolDecoderState(tetrapolTCM, false));
+        }
+        else
+        {
+            //A traffic channel reports its calls to the traffic channel manager of the control channel that started it
+            TetrapolDecoderState decoderState = new TetrapolDecoderState(
+                trafficChannelManager instanceof TetrapolTrafficChannelManager parent ? parent : null, true);
+            decoderState.setDataChannel(config.isDataChannel());
+            decoderState.setCurrentChannel(channelDescriptor);
+            modules.add(decoderState);
+        }
+    }
+
+    /**
      * Creates decoder modules for the NXDN decoder.
      * @param channel configuration with center frequency
      * @param modules to receive the decoder modules
@@ -865,27 +986,10 @@ public class DecoderFactory
      */
     private static void configureJMBEAudioModule(JmbeAudioModule audioModule, DecodeConfigJMBE config)
     {
-        List<String> features = audioModule.getFeatures();
-
-        if(features.contains(IAudioCodecV2.FEATURE_LEGACY_TONE_LEVELS))
-        {
-            audioModule.setFeature(IAudioCodecV2.FEATURE_LEGACY_TONE_LEVELS, config.isLegacyToneLevels());
-        }
-
-        if(features.contains(IAudioCodecV2.FEATURE_AUTOMATIC_GAIN_CONTROL))
-        {
-            audioModule.setFeature(IAudioCodecV2.FEATURE_AUTOMATIC_GAIN_CONTROL, config.isAGC());
-        }
-
-        if(features.contains(IAudioCodecV2.FEATURE_NOISE_GENERATOR_GAIN))
-        {
-            audioModule.setFeature(IAudioCodecV2.FEATURE_NOISE_GENERATOR_GAIN, config.getComfortNoiseGain());
-        }
-
-        if(features.contains(IAudioCodecV2.FEATURE_TONE_GENERATOR_GAIN))
-        {
-            audioModule.setFeature(IAudioCodecV2.FEATURE_TONE_GENERATOR_GAIN, config.getToneGain());
-        }
+        audioModule.setFeature(IAudioCodecV2.FEATURE_LEGACY_TONE_LEVELS, config.isLegacyToneLevels());
+        audioModule.setFeature(IAudioCodecV2.FEATURE_AUTOMATIC_GAIN_CONTROL, config.isAGC());
+        audioModule.setFeature(IAudioCodecV2.FEATURE_NOISE_GENERATOR_GAIN, config.getComfortNoiseGain());
+        audioModule.setFeature(IAudioCodecV2.FEATURE_TONE_GENERATOR_GAIN, config.getToneGain());
     }
 
     /**
@@ -1036,6 +1140,14 @@ public class DecoderFactory
                         modules.add(new LJ1200Decoder());
                         modules.add(new LJ1200DecoderState());
                         break;
+                    case FSK4_9600:
+                        modules.add(new Fsk4BurstDecoder());
+                        modules.add(new Fsk4BurstDecoderState());
+                        break;
+                    case DGPS:
+                        modules.add(new DgpsDecoder());
+                        modules.add(new DgpsDecoderState());
+                        break;
                     case PAGER:
                         modules.add(new PagerDecoder());
                         modules.add(new PagerDecoderState());
@@ -1085,6 +1197,9 @@ public class DecoderFactory
 
         switch(decoder)
         {
+            case APRS:
+                filters.add(new APRSMessageFilter());
+                break;
             case CW_ID:
                 filters.add(new CWMessageFilter());
                 break;
@@ -1127,6 +1242,12 @@ public class DecoderFactory
             case P25_PHASE2:
                 filters.add(new P25P2MessageFilterSet());
                 break;
+            case FSK4_9600:
+                filters.add(new Fsk4BurstMessageFilter());
+                break;
+            case DGPS:
+                filters.add(new DgpsMessageFilter());
+                break;
             case PAGER:
                 filters.add(new PagerMessageFilter());
                 break;
@@ -1139,11 +1260,21 @@ public class DecoderFactory
             case TETRA:
                 filters.add(new TetraMessageFilterSet());
                 break;
+            case TETRAPOL:
+                filters.add(new TetrapolMessageFilter());
+                filters.add(new SyncLossMessageFilter());
+                break;
+            case M17:
+                filters.add(new M17MessageFilter());
+                break;
             case YSF:
                 filters.add(new YSFMessageFilter());
                 break;
             case DPMR:
                 filters.add(new DPMRMessageFilter());
+                break;
+            case DSTAR:
+                filters.add(new DSTARMessageFilter());
                 break;
             default:
                 break;
@@ -1163,6 +1294,8 @@ public class DecoderFactory
         {
             case AM:
                 return new DecodeConfigAM();
+            case APRS:
+                return new DecodeConfigAPRS();
             case DMR:
                 return new DecodeConfigDMR();
             case LTR:
@@ -1187,10 +1320,16 @@ public class DecoderFactory
                 return new DecodeConfigP25Phase2();
             case TETRA:
                 return new DecodeConfigTetra();
+            case TETRAPOL:
+                return new DecodeConfigTetrapol();
+            case M17:
+                return new DecodeConfigM17();
             case YSF:
                 return new DecodeConfigYSF();
             case DPMR:
                 return new DecodeConfigDPMR();
+            case DSTAR:
+                return new DecodeConfigDSTAR();
             default:
                 throw new IllegalArgumentException("DecodeConfigFactory - unknown decoder type [" + decoder + "]");
         }
@@ -1221,6 +1360,10 @@ public class DecoderFactory
                     copyAM.setSquelchThreshold(origAM.getSquelchThreshold());
                     copyAM.setSquelchAutoTrack(origAM.isSquelchAutoTrack());
                     return copyAM;
+                case APRS:
+                    DecodeConfigAPRS copyAPRS = new DecodeConfigAPRS();
+                    copyAPRS.setBandwidth(((DecodeConfigAPRS)config).getBandwidth());
+                    return copyAPRS;
                 case DMR:
                     DecodeConfigDMR originalDMR = (DecodeConfigDMR)config;
                     DecodeConfigDMR copyDMR = new DecodeConfigDMR();
@@ -1292,6 +1435,20 @@ public class DecoderFactory
                     copyTetra.setIgnoreDataCalls(((DecodeConfigTetra)config).isIgnoreDataCalls());
                     copyTetra.setIgnoreEncryptedCalls(((DecodeConfigTetra)config).isIgnoreEncryptedCalls());
                     return copyTetra;
+                case TETRAPOL:
+                    DecodeConfigTetrapol copyTetrapol = new DecodeConfigTetrapol();
+                    copyTetrapol.setBand(((DecodeConfigTetrapol)config).getBand());
+                    copyTetrapol.setScramblingCode(((DecodeConfigTetrapol)config).getScramblingCode());
+                    copyTetrapol.setTrafficChannelPoolSize(((DecodeConfigTetrapol)config).getTrafficChannelPoolSize());
+                    copyTetrapol.setIgnoreDataCalls(((DecodeConfigTetrapol)config).isIgnoreDataCalls());
+                    copyTetrapol.setChannelMap(new ArrayList<>(((DecodeConfigTetrapol)config).getChannelMap()));
+                    copyTetrapol.setPolarity(((DecodeConfigTetrapol)config).getPolarity());
+                    copyTetrapol.setChannelSpacing(((DecodeConfigTetrapol)config).getChannelSpacing());
+                    copyTetrapol.setReferenceChannelId(((DecodeConfigTetrapol)config).getReferenceChannelId());
+                    copyTetrapol.setReferenceFrequency(((DecodeConfigTetrapol)config).getReferenceFrequency());
+                    return copyTetrapol;
+                case M17:
+                    return new DecodeConfigM17();
                 case YSF:
                     DecodeConfigYSF copyYSF = new DecodeConfigYSF();
                     transferJMBESettings((DecodeConfigYSF)config, copyYSF);
@@ -1300,6 +1457,10 @@ public class DecoderFactory
                     DecodeConfigDPMR copyDPMR = new DecodeConfigDPMR();
                     transferJMBESettings((DecodeConfigDPMR)config, copyDPMR);
                     return copyDPMR;
+                case DSTAR:
+                    DecodeConfigDSTAR copyDSTAR = new DecodeConfigDSTAR();
+                    transferJMBESettings((DecodeConfigDSTAR)config, copyDSTAR);
+                    return copyDSTAR;
                 case P25_PHASE1:
                     DecodeConfigP25Phase1 originalP25P1 = (DecodeConfigP25Phase1)config;
                     DecodeConfigP25Phase1 copyP25P1 = new DecodeConfigP25Phase1();

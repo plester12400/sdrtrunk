@@ -29,10 +29,12 @@ import io.github.dsheirer.module.decode.dmr.DMRDecoder;
 import io.github.dsheirer.module.decode.dmr.DecodeConfigDMR;
 import io.github.dsheirer.module.decode.dmr.message.data.DataMessage;
 import io.github.dsheirer.module.decode.dmr.message.data.csbk.CSBKMessage;
+import io.github.dsheirer.module.decode.dmr.message.data.csbk.Opcode;
 import io.github.dsheirer.module.decode.dmr.message.data.lc.LCMessage;
 import io.github.dsheirer.module.decode.dmr.message.voice.VoiceMessage;
 import io.github.dsheirer.module.decode.dpmr.DPMRDecoder;
 import io.github.dsheirer.module.decode.dpmr.DecodeConfigDPMR;
+import io.github.dsheirer.module.decode.dstar.DecodeConfigDSTAR;
 import io.github.dsheirer.module.decode.edacs.DecodeConfigEDACS;
 import io.github.dsheirer.module.decode.edacs.EDACSDecoder;
 import io.github.dsheirer.module.decode.edacs.message.ea.SiteId;
@@ -41,34 +43,37 @@ import io.github.dsheirer.module.decode.fleetsync2.Fleetsync2Decoder;
 import io.github.dsheirer.module.decode.lj1200.LJ1200Decoder;
 import io.github.dsheirer.module.decode.ltrnet.DecodeConfigLTRNet;
 import io.github.dsheirer.module.decode.ltrnet.LTRNetDecoder;
+import io.github.dsheirer.module.decode.ltrnet.message.LtrNetMessage;
+import io.github.dsheirer.module.decode.ltrnet.message.osw.OswCallEnd;
+import io.github.dsheirer.module.decode.ltrnet.message.osw.OswCallStart;
+import io.github.dsheirer.module.decode.ltrnet.message.osw.SystemIdle;
 import io.github.dsheirer.module.decode.ltrstandard.DecodeConfigLTRStandard;
 import io.github.dsheirer.module.decode.ltrstandard.LTRStandardDecoder;
+import io.github.dsheirer.module.decode.ltrstandard.message.LTRMessage;
+import io.github.dsheirer.module.decode.m17.DecodeConfigM17;
+import io.github.dsheirer.module.decode.m17.M17Decoder;
+import io.github.dsheirer.module.decode.m17.message.LinkSetup;
 import io.github.dsheirer.module.decode.mdc1200.MDCDecoder;
 import io.github.dsheirer.module.decode.moto.DecodeConfigMotorolaTypeII;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIIDecoder;
-import io.github.dsheirer.module.decode.mpt1327.DecodeConfigMPT1327;
-import io.github.dsheirer.module.decode.mpt1327.MPT1327Decoder;
-import io.github.dsheirer.module.decode.dmr.message.data.csbk.Opcode;
-import io.github.dsheirer.module.decode.mpt1327.MPT1327Message;
-import io.github.dsheirer.module.decode.nxdn.layer3.proprietary.ProprietaryForm;
-import io.github.dsheirer.module.decode.nxdn.layer3.type.Vendor;
 import io.github.dsheirer.module.decode.moto.message.AlternateControlChannel;
 import io.github.dsheirer.module.decode.moto.message.ControlChannel;
 import io.github.dsheirer.module.decode.moto.message.MotorolaTypeIIMessage;
 import io.github.dsheirer.module.decode.moto.message.SystemId;
 import io.github.dsheirer.module.decode.moto.message.SystemInformation;
-import io.github.dsheirer.module.decode.ltrstandard.message.LTRMessage;
-import io.github.dsheirer.module.decode.ltrnet.message.LtrNetMessage;
-import io.github.dsheirer.module.decode.ltrnet.message.osw.OswCallEnd;
-import io.github.dsheirer.module.decode.ltrnet.message.osw.OswCallStart;
-import io.github.dsheirer.module.decode.ltrnet.message.osw.SystemIdle;
+import io.github.dsheirer.module.decode.mpt1327.DecodeConfigMPT1327;
+import io.github.dsheirer.module.decode.mpt1327.MPT1327Decoder;
+import io.github.dsheirer.module.decode.mpt1327.MPT1327Message;
 import io.github.dsheirer.module.decode.mpt1327.Sync;
 import io.github.dsheirer.module.decode.nbfm.DecodeConfigNBFM;
+import io.github.dsheirer.module.decode.tetrapol.DecodeConfigTetrapol;
 import io.github.dsheirer.module.decode.nxdn.DecodeConfigNXDN;
 import io.github.dsheirer.module.decode.nxdn.NXDNDecoder;
 import io.github.dsheirer.module.decode.nxdn.NXDNMessage;
 import io.github.dsheirer.module.decode.nxdn.layer2.RFChannel;
+import io.github.dsheirer.module.decode.nxdn.layer3.proprietary.ProprietaryForm;
 import io.github.dsheirer.module.decode.nxdn.layer3.type.TransmissionMode;
+import io.github.dsheirer.module.decode.nxdn.layer3.type.Vendor;
 import io.github.dsheirer.module.decode.p25.phase1.DecodeConfigP25Phase1;
 import io.github.dsheirer.module.decode.p25.phase1.Modulation;
 import io.github.dsheirer.module.decode.p25.phase1.P25P1DecoderC4FM;
@@ -83,13 +88,10 @@ import io.github.dsheirer.module.decode.p25.phase1.message.pdu.umbtc.UMBTCMessag
 import io.github.dsheirer.module.decode.p25.phase1.message.tdu.TDULCMessage;
 import io.github.dsheirer.module.decode.p25.phase1.message.tdu.TDUMessage;
 import io.github.dsheirer.module.decode.p25.phase1.message.tsbk.TSBKMessage;
-import io.github.dsheirer.module.decode.p25.phase2.message.mac.MacMessage;
-import io.github.dsheirer.module.decode.p25.phase2.message.mac.structure.MacStructureVendor;
 import io.github.dsheirer.module.decode.p25.phase2.DecodeConfigP25Phase2;
 import io.github.dsheirer.module.decode.p25.phase2.P25P2DecoderHDQPSK;
-import io.github.dsheirer.module.decode.pager.PagerDecoder;
-import io.github.dsheirer.module.decode.pager.PagerIdleMessage;
-import io.github.dsheirer.module.decode.pager.PagerMessage;
+import io.github.dsheirer.module.decode.p25.phase2.message.mac.MacMessage;
+import io.github.dsheirer.module.decode.p25.phase2.message.mac.structure.MacStructureVendor;
 import io.github.dsheirer.module.decode.passport.DecodeConfigPassport;
 import io.github.dsheirer.module.decode.passport.PassportDecoder;
 import io.github.dsheirer.module.decode.squelch.dcs.DCSDecoder;
@@ -103,6 +105,7 @@ import io.github.dsheirer.module.decode.tetra.message.mac.MacSysinfo;
 import io.github.dsheirer.module.decode.tetra.phy.TetraMode;
 import io.github.dsheirer.module.decode.ysf.DecodeConfigYSF;
 import io.github.dsheirer.module.decode.ysf.YSFDecoder;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -165,6 +168,8 @@ public final class CandidateFactory
             CandidateFactory::extractNXDN));
         candidates.add(new BasebandCandidate("dPMR", 20, () -> new DPMRDecoder(new DecodeConfigDPMR()), null));
         candidates.add(new BasebandCandidate("YSF", 20, () -> new YSFDecoder(new DecodeConfigYSF()), null));
+        candidates.add(new BasebandCandidate("M17", 20, () -> new M17Decoder(new DecodeConfigM17()),
+            CandidateFactory::extractM17));
         candidates.add(new BasebandCandidate("TETRA", 20, () -> new TetraDecoder(tetraConfig(TetraMode.TMO)),
             CandidateFactory::extractTetra));
         candidates.add(new BasebandCandidate("TETRA DMO", 20, () -> new TetraDecoder(tetraConfig(TetraMode.DMO)),
@@ -173,8 +178,9 @@ public final class CandidateFactory
         candidates.add(edacs("EDACS ESK", true));
         candidates.add(new BasebandCandidate("Motorola Type II", 30,
             () -> new MotorolaTypeIIDecoder(new DecodeConfigMotorolaTypeII()), CandidateFactory::extractMotorolaTypeII));
-        //No decoder: identified by its frame synchronization
+        //Identified by its frame synchronization, with the TETRAPOL decoder reporting the channel and network details
         candidates.add(new TetrapolCandidate());
+        candidates.add(new Fsk4BurstCandidate());
 
         //Primary protocols that decode the FM demodulated audio
         candidates.add(new AudioCandidate("MPT-1327", CandidateGroup.PROTOCOL, 10,
@@ -185,6 +191,8 @@ public final class CandidateFactory
             () -> new LTRNetDecoder(new DecodeConfigLTRNet()), null, CandidateFactory::extractLTRNet));
         candidates.add(new AudioCandidate("Passport", CandidateGroup.PROTOCOL, 20,
             () -> new PassportDecoder(new DecodeConfigPassport()), null, null));
+
+        candidates.add(new PagingCandidate());
 
         for(DataCandidate.Mode mode: DataCandidate.Mode.values())
         {
@@ -216,8 +224,6 @@ public final class CandidateFactory
         candidates.add(new AudioCandidate("Tait 1200", CandidateGroup.SIGNALING, 5, Tait1200Decoder::new, null,
             null));
         candidates.add(new AudioCandidate("LJ1200", CandidateGroup.SIGNALING, 5, LJ1200Decoder::new, null, null));
-        candidates.add(new AudioCandidate(PAGER, CandidateGroup.SIGNALING, 5, PagerDecoder::new,
-            null, CandidateFactory::extractPager));
         candidates.add(new AudioCandidate("Morse Code ID (CW)", CandidateGroup.SIGNALING, 5, CWDecoder::new, null,
             null));
 
@@ -243,11 +249,17 @@ public final class CandidateFactory
             return new DecodeConfigAM();
         }
 
-        if(DataCandidate.Mode.AIS.label.equals(candidateName))
+        if(DataCandidate.Mode.AIS.label.equals(candidateName) || DataCandidate.Mode.DGPS.label.equals(candidateName) ||
+            Fsk4BurstCandidate.NAME.equals(candidateName) || PagingCandidate.matches(candidateName))
         {
             DecodeConfigNBFM fm = new DecodeConfigNBFM();
             fm.setBandwidth(Bandwidth.BW_25_0);
             return fm;
+        }
+
+        if(DataCandidate.Mode.DSTAR.label.equals(candidateName))
+        {
+            return new DecodeConfigDSTAR();
         }
 
         if(AFSKMode.isModem(candidateName) || DataCandidate.Mode.matches(candidateName))
@@ -255,12 +267,9 @@ public final class CandidateFactory
             return new DecodeConfigNBFM();
         }
 
-        //No TETRAPOL decoder: monitor the 12.5 kHz channel's GMSK as FM
         if(TetrapolCandidate.NAME.equals(candidateName))
         {
-            DecodeConfigNBFM fm = new DecodeConfigNBFM();
-            fm.setBandwidth(Bandwidth.BW_12_5);
-            return fm;
+            return new DecodeConfigTetrapol();
         }
 
         return switch(candidateName)
@@ -274,6 +283,7 @@ public final class CandidateFactory
             case "NXDN Type-D" -> new DecodeConfigNXDN(TransmissionMode.TYPE_D);
             case "dPMR" -> new DecodeConfigDPMR();
             case "YSF" -> new DecodeConfigYSF();
+            case "M17" -> new DecodeConfigM17();
             case "TETRA" -> tetraConfig(TetraMode.TMO);
             case "TETRA DMO" -> tetraConfig(TetraMode.DMO);
             case "EDACS" -> edacsConfig(false);
@@ -526,23 +536,6 @@ public final class CandidateFactory
     }
 
     /**
-     * Adds the paging format, POCSAG or FLEX, and its bit rate
-     */
-    private static void extractPager(IMessage message, ProtocolDetails details)
-    {
-        if(message instanceof PagerMessage pager && pager.isValid())
-        {
-            details.add("Format", pager.getProtocol().toString());
-            details.add("Bit Rate", String.valueOf(pager.getBitRate()));
-        }
-        else if(message instanceof PagerIdleMessage idle && idle.isValid())
-        {
-            details.add("Format", idle.getProtocol().toString());
-            details.add("Bit Rate", String.valueOf(idle.getBitRate()));
-        }
-    }
-
-    /**
      * Adds the Motorola Type II system ID, in hex as the decoder shows it, from the control channel messages that carry
      * it
      */
@@ -565,6 +558,18 @@ public final class CandidateFactory
         if(system != null)
         {
             details.add("System", String.format("%04X", system));
+        }
+    }
+
+    /**
+     * Adds the M17 channel access number and the type of channel
+     */
+    private static void extractM17(IMessage message, ProtocolDetails details)
+    {
+        if(message instanceof LinkSetup linkSetup && linkSetup.isValid())
+        {
+            details.add(ProtocolDetails.CHANNEL_TYPE, linkSetup.isVoice() ? "Voice" : "Data");
+            details.add("CAN", String.valueOf(linkSetup.getChannelAccessNumber()));
         }
     }
 

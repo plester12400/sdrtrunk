@@ -53,12 +53,16 @@ public class ChannelConfigurationEditorFactory
         {
             case AM:
                 return new AMConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
+            case APRS:
+                return new APRSConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case DMR:
                 return new DMRConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case LTR_NET:
                 return new LTRNetConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case LTR:
                 return new LTRConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
+            case M17:
+                return new M17ConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case MPT1327:
                 return new MPT1327ConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case NBFM:
@@ -81,6 +85,10 @@ public class ChannelConfigurationEditorFactory
                 return new YSFConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             case DPMR:
                 return new DPMRConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
+            case DSTAR:
+                return new DSTARConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
+            case TETRAPOL:
+                return new TetrapolConfigurationEditor(playlistManager, tunerManager, settings, filterProcessor);
             default:
                 if(decoderType != null && !mLoggedUnrecognizedTypes.contains(decoderType))
                 {
