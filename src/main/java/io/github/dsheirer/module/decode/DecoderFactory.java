@@ -135,6 +135,7 @@ import io.github.dsheirer.module.decode.nxdn.NXDNTrafficChannelManager;
 import io.github.dsheirer.module.decode.nxdn.audio.NXDNAudioModule;
 import io.github.dsheirer.module.decode.nxdn.layer3.filter.NXDNMessageFilterSet;
 import io.github.dsheirer.module.decode.p25.P25TrafficChannelManager;
+import io.github.dsheirer.module.decode.dgps.DecodeConfigDGPS;
 import io.github.dsheirer.module.decode.dgps.DgpsDecoder;
 import io.github.dsheirer.module.decode.dgps.DgpsDecoderState;
 import io.github.dsheirer.module.decode.dgps.DgpsMessageFilter;
@@ -177,6 +178,7 @@ import io.github.dsheirer.module.decode.tetrapol.TetrapolDecoder;
 import io.github.dsheirer.module.decode.tetrapol.TetrapolDecoderState;
 import io.github.dsheirer.module.decode.tetrapol.TetrapolMessageFilter;
 import io.github.dsheirer.module.decode.tetrapol.TetrapolTrafficChannelManager;
+import io.github.dsheirer.module.decode.tetrapol.audio.TetrapolAudioModule;
 import io.github.dsheirer.module.decode.ysf.DecodeConfigYSF;
 import io.github.dsheirer.module.decode.ysf.YSFDecoder;
 import io.github.dsheirer.module.decode.ysf.YSFDecoderState;
@@ -252,13 +254,17 @@ public class DecoderFactory
             case APRS:
                 processAPRS(channel, modules, (DecodeConfigAPRS)decodeConfig);
                 break;
+            case DGPS:
+                modules.add(new DgpsDecoder());
+                modules.add(new DgpsDecoderState());
+                break;
             case DMR:
                 processDMR(channel, settings, modules, aliasList, (DecodeConfigDMR)decodeConfig,
                     trafficChannelManager, channelDescriptor);
                 break;
             case TETRAPOL:
-                processTetrapol(channel, modules, (DecodeConfigTetrapol)decodeConfig, trafficChannelManager,
-                    channelDescriptor);
+                processTetrapol(channel, settings, modules, aliasList, (DecodeConfigTetrapol)decodeConfig,
+                    trafficChannelManager, channelDescriptor);
                 break;
             case EDACS:
                 processEDACS(settings, channel, modules, aliasList, decodeConfig, trafficChannelManager,
@@ -892,9 +898,10 @@ public class DecoderFactory
     /**
      * Creates the TETRAPOL decoder modules.  A standard (control) channel has a traffic channel manager that follows
      * the traffic channels it assigns, and a traffic channel's decoder state tears the traffic channel down when its
-     * call ends.
+     * call ends.  The audio module follows the decoder state, which opens the squelch for the first voice frame of a call.
      */
-    private static void processTetrapol(Channel channel, List<Module> modules, DecodeConfigTetrapol config,
+    private static void processTetrapol(Channel channel, Settings settings, List<Module> modules, AliasList aliasList,
+                                        DecodeConfigTetrapol config,
                                         TrafficChannelManager trafficChannelManager,
                                         IChannelDescriptor channelDescriptor)
     {
@@ -923,6 +930,11 @@ public class DecoderFactory
             decoderState.setDataChannel(config.isDataChannel());
             decoderState.setCurrentChannel(channelDescriptor);
             modules.add(decoderState);
+        }
+
+        if(!config.isDataChannel())
+        {
+            modules.add(new TetrapolAudioModule(settings, aliasList));
         }
     }
 
@@ -1145,8 +1157,8 @@ public class DecoderFactory
                         modules.add(new Fsk4BurstDecoderState());
                         break;
                     case DGPS:
-                        modules.add(new DgpsDecoder());
-                        modules.add(new DgpsDecoderState());
+                        //Channels saved when this was an auxiliary decoder can still have it.
+                        mLog.warn("DGPS is no longer an auxiliary decoder - create a DGPS channel to decode it");
                         break;
                     case PAGER:
                         modules.add(new PagerDecoder());
@@ -1296,6 +1308,8 @@ public class DecoderFactory
                 return new DecodeConfigAM();
             case APRS:
                 return new DecodeConfigAPRS();
+            case DGPS:
+                return new DecodeConfigDGPS();
             case DMR:
                 return new DecodeConfigDMR();
             case LTR:
@@ -1364,6 +1378,8 @@ public class DecoderFactory
                     DecodeConfigAPRS copyAPRS = new DecodeConfigAPRS();
                     copyAPRS.setBandwidth(((DecodeConfigAPRS)config).getBandwidth());
                     return copyAPRS;
+                case DGPS:
+                    return new DecodeConfigDGPS();
                 case DMR:
                     DecodeConfigDMR originalDMR = (DecodeConfigDMR)config;
                     DecodeConfigDMR copyDMR = new DecodeConfigDMR();
@@ -1529,4 +1545,4 @@ public class DecoderFactory
         to.setToneGain(from.getToneGain());
         to.setLegacyToneLevels(from.isLegacyToneLevels());
     }
-}
+}
