@@ -36,10 +36,7 @@ import io.github.dsheirer.module.decode.dmr.message.voice.VoiceMessage;
 import io.github.dsheirer.module.decode.dpmr.DPMRDecoder;
 import io.github.dsheirer.module.decode.dpmr.DecodeConfigDPMR;
 import io.github.dsheirer.module.decode.dstar.DecodeConfigDSTAR;
-import io.github.dsheirer.module.decode.edacs.DecodeConfigEDACS;
-import io.github.dsheirer.module.decode.edacs.EDACSDecoder;
-import io.github.dsheirer.module.decode.edacs.message.ea.SiteId;
-import io.github.dsheirer.module.decode.edacs.message.ea.UnknownMessage;
+import io.github.dsheirer.module.decode.edacs.type.SignalRate;
 import io.github.dsheirer.module.decode.fleetsync2.Fleetsync2Decoder;
 import io.github.dsheirer.module.decode.lj1200.LJ1200Decoder;
 import io.github.dsheirer.module.decode.ltrnet.DecodeConfigLTRNet;
@@ -75,12 +72,14 @@ import io.github.dsheirer.module.decode.nxdn.layer2.RFChannel;
 import io.github.dsheirer.module.decode.nxdn.layer3.proprietary.ProprietaryForm;
 import io.github.dsheirer.module.decode.nxdn.layer3.type.TransmissionMode;
 import io.github.dsheirer.module.decode.nxdn.layer3.type.Vendor;
+import io.github.dsheirer.module.decode.p25.hvd.DecodeConfigP25HVD;
 import io.github.dsheirer.module.decode.p25.phase1.DecodeConfigP25Phase1;
 import io.github.dsheirer.module.decode.p25.phase1.Modulation;
 import io.github.dsheirer.module.decode.p25.phase1.P25P1DecoderC4FM;
 import io.github.dsheirer.module.decode.p25.phase1.P25P1DecoderLSM;
 import io.github.dsheirer.module.decode.p25.phase1.message.P25P1Message;
 import io.github.dsheirer.module.decode.p25.phase1.message.hdu.HDUMessage;
+import io.github.dsheirer.module.decode.p25.phase1.message.lc.standard.LCRFSSStatusBroadcast;
 import io.github.dsheirer.module.decode.p25.phase1.message.ldu.LDU1Message;
 import io.github.dsheirer.module.decode.p25.phase1.message.ldu.LDUMessage;
 import io.github.dsheirer.module.decode.p25.phase1.message.pdu.PDUMessage;
@@ -93,6 +92,7 @@ import io.github.dsheirer.module.decode.p25.phase2.DecodeConfigP25Phase2;
 import io.github.dsheirer.module.decode.p25.phase2.P25P2DecoderHDQPSK;
 import io.github.dsheirer.module.decode.p25.phase2.message.mac.MacMessage;
 import io.github.dsheirer.module.decode.p25.phase2.message.mac.structure.MacStructureVendor;
+import io.github.dsheirer.module.decode.p25.phase2.sync.P25P2SoftSyncDetector;
 import io.github.dsheirer.module.decode.passport.DecodeConfigPassport;
 import io.github.dsheirer.module.decode.passport.PassportDecoder;
 import io.github.dsheirer.module.decode.squelch.dcs.DCSDecoder;
@@ -151,10 +151,10 @@ public final class CandidateFactory
         candidates.add(new BasebandCandidate("P25 Phase 1 C4FM", 20, P25P1DecoderC4FM::new,
             CandidateFactory::extractP25Phase1)
             .setVariant("P25 Phase 1", HeuristicResult.Heuristic.FSK));
-        candidates.add(new BasebandCandidate("P25 Phase 1 LSM", 20, P25P1DecoderLSM::new,
+        candidates.add(new P25PSKCandidate("P25 Phase 1 LSM", 4800, 48, 0x5575F5FF77FFL, P25P1DecoderLSM::new,
             CandidateFactory::extractP25Phase1)
             .setVariant("P25 Phase 1", HeuristicResult.Heuristic.PSK));
-        candidates.add(new BasebandCandidate("P25 Phase 2", 20,
+        candidates.add(new P25PSKCandidate("P25 Phase 2", 6000, 40, P25P2SoftSyncDetector.SYNC_PATTERN,
             () -> new P25P2DecoderHDQPSK(new DecodeConfigP25Phase2()), CandidateFactory::extractP25Phase2));
         candidates.add(new BasebandCandidate("DMR", 20, () -> new DMRDecoder(new DecodeConfigDMR(), false),
             CandidateFactory::extractDMR));
@@ -175,13 +175,16 @@ public final class CandidateFactory
             CandidateFactory::extractTetra));
         candidates.add(new BasebandCandidate("TETRA DMO", 20, () -> new TetraDecoder(tetraConfig(TetraMode.DMO)),
             CandidateFactory::extractTetra));
-        candidates.add(edacs("EDACS", false));
-        candidates.add(edacs("EDACS ESK", true));
+        candidates.add(new EDACSCandidate(SignalRate.WIDEBAND));
+        candidates.add(new EDACSCandidate(SignalRate.NARROWBAND));
         candidates.add(new BasebandCandidate("Motorola Type II", 30,
             () -> new MotorolaTypeIIDecoder(new DecodeConfigMotorolaTypeII()), CandidateFactory::extractMotorolaTypeII));
         //Identified by its frame synchronization, with the TETRAPOL decoder reporting the channel and network details
         candidates.add(new TetrapolCandidate());
         candidates.add(new Fsk4BurstCandidate());
+        candidates.add(new HvdSmrCandidate());
+        candidates.add(new IdenCandidate());
+        candidates.add(new OpenSkyCandidate());
         candidates.add(new DgpsCandidate());
 
         //Primary protocols that decode the FM demodulated audio
@@ -251,12 +254,19 @@ public final class CandidateFactory
             return new DecodeConfigAM();
         }
 
-        if(DataCandidate.Mode.AIS.label.equals(candidateName) || Fsk4BurstCandidate.NAME.equals(candidateName) ||
-            PagingCandidate.matches(candidateName))
+        //iDEN and OpenSky use a 25 kHz monitor for the raw signal.
+        if(IdenCandidate.NAME.equals(candidateName) || OpenSkyCandidate.NAME.equals(candidateName) ||
+            DataCandidate.Mode.AIS.label.equals(candidateName) ||
+            Fsk4BurstCandidate.NAME.equals(candidateName) || PagingCandidate.matches(candidateName))
         {
             DecodeConfigNBFM fm = new DecodeConfigNBFM();
             fm.setBandwidth(Bandwidth.BW_25_0);
             return fm;
+        }
+
+        if(HvdSmrCandidate.NAME.equals(candidateName))
+        {
+            return new DecodeConfigP25HVD();
         }
 
         if(DgpsCandidate.NAME.equals(candidateName))
@@ -279,11 +289,19 @@ public final class CandidateFactory
             return new DecodeConfigTetrapol();
         }
 
+        EDACSFlavor edacs = EDACSFlavor.parse(candidateName);
+
+        if(edacs != null)
+        {
+            return edacs.createDecodeConfiguration();
+        }
+
         return switch(candidateName)
         {
             case "P25 Phase 1 C4FM" -> p25Phase1(Modulation.C4FM);
             case "P25 Phase 1 LSM" -> p25Phase1(Modulation.CQPSK);
-            case "P25 Phase 2" -> new DecodeConfigP25Phase2();
+            //A mixed traffic channel defaults to Phase 2 playback.
+            case MixedP25.PHASE_TWO, MixedP25.NAME -> new DecodeConfigP25Phase2();
             case "DMR" -> new DecodeConfigDMR();
             case "NXDN48" -> new DecodeConfigNXDN(TransmissionMode.M4800);
             case "NXDN96" -> new DecodeConfigNXDN(TransmissionMode.M9600);
@@ -293,8 +311,6 @@ public final class CandidateFactory
             case "M17" -> new DecodeConfigM17();
             case "TETRA" -> tetraConfig(TetraMode.TMO);
             case "TETRA DMO" -> tetraConfig(TetraMode.DMO);
-            case "EDACS" -> edacsConfig(false);
-            case "EDACS ESK" -> edacsConfig(true);
             case "Motorola Type II" -> new DecodeConfigMotorolaTypeII();
             case "MPT-1327" -> mpt1327Config();
             case "LTR" -> ltrConfig();
@@ -308,13 +324,6 @@ public final class CandidateFactory
     {
         DecodeConfigP25Phase1 config = new DecodeConfigP25Phase1();
         config.setModulation(modulation);
-        return config;
-    }
-
-    private static DecodeConfigEDACS edacsConfig(boolean esk)
-    {
-        DecodeConfigEDACS config = new DecodeConfigEDACS();
-        config.setEsk(esk);
         return config;
     }
 
@@ -493,6 +502,11 @@ public final class CandidateFactory
                     tdulc.getLinkControlWord().isValid())
             {
                 addP25Vendor(tdulc.getLinkControlWord().getVendor(), details);
+                //Adjacent site announcements also carry a site identifier. Prefer the serving RFSS status.
+                if(tdulc.getLinkControlWord() instanceof LCRFSSStatusBroadcast status)
+                {
+                    details.addDecisive("Site", status.getSite().toString());
+                }
             }
         }
         else if(message instanceof PDUMessage)
@@ -642,34 +656,5 @@ public final class CandidateFactory
         {
             details.add("System", mpt.getSiteID());
         }
-    }
-
-    /**
-     * Adds the EDACS area and site
-     */
-    private static void extractEDACS(IMessage message, ProtocolDetails details)
-    {
-        if(message instanceof SiteId siteId && siteId.isValid())
-        {
-            details.add(ProtocolDetails.CHANNEL_TYPE, "Control");
-            details.add("Area", String.valueOf(siteId.getArea()));
-            details.add("Site", String.valueOf(siteId.getSite()));
-        }
-    }
-
-    /**
-     * EDACS candidate.  Both ESK settings pass the parity checks of the other setting's messages, but the wrong setting
-     * reads nearly every message as an unknown type, so unknown messages aren't evidence.
-     */
-    private static ProtocolCandidate edacs(String name, boolean esk)
-    {
-        return new BasebandCandidate(name, 30, () -> new EDACSDecoder(esk), CandidateFactory::extractEDACS)
-        {
-            @Override
-            protected boolean isValid(IMessage message)
-            {
-                return message.isValid() && !(message instanceof UnknownMessage);
-            }
-        };
     }
 }

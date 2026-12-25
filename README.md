@@ -13,6 +13,8 @@ A cross-platform java application for decoding, monitoring, recording and stream
 ### Supported Decoders
 [![Decoder: APCO25 Phase 1](https://img.shields.io/badge/Decoder-APCO25%20Phase%201-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#p25-phase-1)
 [![Decoder: APCO25 Phase 2](https://img.shields.io/badge/Decoder-APCO25%20Phase%202-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#p25-phase-2)
+[![Decoder: APCO25 HVD](https://img.shields.io/badge/Decoder-APCO25%20HVD-green)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#p25-hvd)
+[![Decoder: OpenSky](https://img.shields.io/badge/Decoder-OpenSky-green)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#opensky)
 [![Decoder: DMR](https://img.shields.io/badge/Decoder-DMR-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#dmr)
 [![Decoder: dPMR](https://img.shields.io/badge/Decoder-dPMR-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#dpmr)
 [![Decoder: D-STAR](https://img.shields.io/badge/Decoder-D--STAR-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#d-star)
@@ -21,7 +23,7 @@ A cross-platform java application for decoding, monitoring, recording and stream
 [![Decoder: TETRA](https://img.shields.io/badge/Decoder-TETRA-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#tetra)
 [![Decoder: TETRAPOL](https://img.shields.io/badge/Decoder-TETRAPOL-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#tetrapol)
 [![Decoder: Yaesu System Fusion](https://img.shields.io/badge/Decoder-Yaesu%20System%20Fusion%20(YSF)-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#yaesu-system-fusion-ysf)
-[![Decoder: EDACS Extended Addressing](https://img.shields.io/badge/Decoder-EDACS%20Extended%20Addressing-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#edacs-extended-addressing)
+[![Decoder: EDACS](https://img.shields.io/badge/Decoder-EDACS-blue)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#edacs-extended-addressing)
 [![Decoder: Motorola Type II](https://img.shields.io/badge/Decoder-Motorola%20Type%20II-orange)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#motorola-type-ii)
 [![Decoder: MPT-1327](https://img.shields.io/badge/Decoder-MPT--1327-orange)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#mpt-1327)
 [![Decoder: LTR](https://img.shields.io/badge/Decoder-LTR-orange)](https://github.com/DSheirer/sdrtrunk/wiki/Playlist-Editor#ltr-and-ltr-net)

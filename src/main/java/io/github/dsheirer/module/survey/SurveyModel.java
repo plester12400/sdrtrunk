@@ -20,6 +20,7 @@
 package io.github.dsheirer.module.survey;
 
 import io.github.dsheirer.module.analyze.AnalysisSnapshot;
+import io.github.dsheirer.module.analyze.EDACSFlavor;
 import io.github.dsheirer.util.ThreadPool;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -534,7 +535,9 @@ public class SurveyModel
             return true;
         }
 
-        if(a.getProtocol() != null && a.getProtocol().equals(b.getProtocol()))
+        if(a.getProtocol() != null && (a.getProtocol().equals(b.getProtocol()) ||
+            EDACSFlavor.isMoreSpecific(a.getProtocol(), b.getProtocol()) ||
+            EDACSFlavor.isMoreSpecific(b.getProtocol(), a.getProtocol())))
         {
             return true;
         }
@@ -606,6 +609,11 @@ public class SurveyModel
         }
 
         kept.setAnalyses(kept.getAnalyses() + other.getAnalyses());
+
+        if(EDACSFlavor.isMoreSpecific(other.getProtocol(), kept.getProtocol()))
+        {
+            kept.setProtocol(other.getProtocol());
+        }
 
         if(kept.getProtocol() == null || kept.getProtocol().equals(other.getProtocol()))
         {

@@ -19,8 +19,12 @@
 
 package io.github.dsheirer.module.survey;
 
+import io.github.dsheirer.module.analyze.MixedP25;
 import io.github.dsheirer.module.analyze.DataCandidate;
 import io.github.dsheirer.module.analyze.DgpsCandidate;
+import io.github.dsheirer.module.analyze.HvdSmrCandidate;
+import io.github.dsheirer.module.analyze.IdenCandidate;
+import io.github.dsheirer.module.analyze.OpenSkyCandidate;
 import io.github.dsheirer.module.analyze.TetrapolCandidate;
 import io.github.dsheirer.service.radioreference.FrequencyCandidate;
 import io.github.dsheirer.service.radioreference.RadioReferenceFrequencyIndex.RankedCandidate;
@@ -235,6 +239,11 @@ public final class SurveyReference
         boolean conventionalFm = mode.equals("fm") || mode.equals("fmn") || mode.equals("fmw") ||
             mode.equals("nfm");
 
+        if(OpenSkyCandidate.NAME.equals(protocol))
+        {
+            return mode.startsWith("opensky") && !mode.contains("4800") ? Agreement.FULL : Agreement.NONE;
+        }
+
         if(protocol.startsWith("P25 Phase 1"))
         {
             if(mode.startsWith("project 25") || mode.equals("p25"))
@@ -251,9 +260,20 @@ public final class SurveyReference
             return Agreement.NONE;
         }
 
-        if(protocol.startsWith("P25 Phase 2"))
+        if(protocol.startsWith("P25 Phase 2") || MixedP25.NAME.equals(protocol))
         {
             if(mode.contains("phase ii"))
+            {
+                return Agreement.FULL;
+            }
+
+            return mode.startsWith("project 25") || mode.equals("p25") ? Agreement.FAMILY : Agreement.NONE;
+        }
+
+        //A data channel, that may be listed as telemetry or as a channel of the P25 system that it belongs to
+        if(protocol.equals(HvdSmrCandidate.NAME))
+        {
+            if(mode.equals("telm") || mode.contains("data") || mode.contains("hvd"))
             {
                 return Agreement.FULL;
             }
@@ -317,6 +337,11 @@ public final class SurveyReference
         if(protocol.startsWith("EDACS"))
         {
             return mode.contains("edacs") ? Agreement.FULL : Agreement.NONE;
+        }
+
+        if(protocol.equals(IdenCandidate.NAME))
+        {
+            return mode.startsWith("iden") ? Agreement.FULL : Agreement.NONE;
         }
 
         if(protocol.equals(TetrapolCandidate.NAME))

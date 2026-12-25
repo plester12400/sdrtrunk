@@ -254,6 +254,8 @@ public class RadioIdEditor extends IdentifierEditor<Radio>
             "Format: 0 - FFFFFF"));
         mRadioDetails.add(new RadioDetail(Protocol.EDACS, IntegerFormat.DECIMAL, new IntegerFormatter(1,0xFFFFF),
             "Format: 1 - 1048575"));
+        mRadioDetails.add(new RadioDetail(Protocol.EDACS, IntegerFormat.FORMATTED, new IntegerFormatter(1,0xFFFFF),
+            "Format: 1 - 1048575"));
         mRadioDetails.add(new RadioDetail(Protocol.EDACS, IntegerFormat.HEXADECIMAL, new HexFormatter(1,0xFFFFF),
             "Format: 1 - FFFFF"));
         mRadioDetails.add(new RadioDetail(Protocol.MDC1200, IntegerFormat.DECIMAL, new IntegerFormatter(1,0xFFFF),
@@ -276,6 +278,8 @@ public class RadioIdEditor extends IdentifierEditor<Radio>
                 "Format: 1 - 65,535"));
         mRadioDetails.add(new RadioDetail(Protocol.NXDN, IntegerFormat.HEXADECIMAL, new HexFormatter(0,0xFFFF),
                 "Format: 1 - FFFF"));
+        mRadioDetails.add(new RadioDetail(Protocol.OPENSKY, IntegerFormat.DECIMAL, new IntegerFormatter(1,9999999),
+            "Format: 1 - 9999999 (last 7 digits of unit ID)"));
         mRadioDetails.add(new RadioDetail(Protocol.TETRA, IntegerFormat.DECIMAL, new IntegerFormatter(1,0xFFFFFF),
             "Format: 1 - 16777215"));
         mRadioDetails.add(new RadioDetail(Protocol.TETRA, IntegerFormat.HEXADECIMAL, new HexFormatter(1,0xFFFFFF),
