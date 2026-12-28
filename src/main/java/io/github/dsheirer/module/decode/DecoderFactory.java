@@ -104,7 +104,10 @@ import io.github.dsheirer.module.decode.ltrstandard.LTRStandardMessageFilter;
 import io.github.dsheirer.module.decode.mdc1200.MDCDecoder;
 import io.github.dsheirer.module.decode.mdc1200.MDCDecoderState;
 import io.github.dsheirer.module.decode.mdc1200.MDCMessageFilter;
+import io.github.dsheirer.module.decode.moto.BackgroundNoiseProfile;
+import io.github.dsheirer.module.decode.moto.BackgroundNoiseReducer;
 import io.github.dsheirer.module.decode.moto.DecodeConfigMotorolaTypeII;
+import io.github.dsheirer.module.decode.moto.MotorolaTypeIIAudioModule;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIIAnalogAudioFilter;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIIDecoder;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIIDecoderState;
@@ -114,6 +117,7 @@ import io.github.dsheirer.module.decode.moto.MotorolaTypeIIMessageFilter;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIITrafficChannelManager;
 import io.github.dsheirer.module.decode.moto.MotorolaTypeIITrafficDecoderState;
 import io.github.dsheirer.module.decode.moto.type.AnalogDeemphasis;
+import io.github.dsheirer.module.decode.moto.type.NoiseReduction;
 import io.github.dsheirer.module.decode.m17.DecodeConfigM17;
 import io.github.dsheirer.module.decode.m17.M17Decoder;
 import io.github.dsheirer.module.decode.m17.M17DecoderState;
@@ -321,7 +325,19 @@ public class DecoderFactory
             case P25_HVD:
                 HvdDecoder hvd = new HvdDecoder();
                 modules.add(hvd);
-                HvdDecoderState hvdState = new HvdDecoderState();
+                P25TrafficChannelManager hvdTCM;
+
+                if(channel.isTrafficChannel() && trafficChannelManager instanceof P25TrafficChannelManager parentTCM)
+                {
+                    hvdTCM = parentTCM;
+                }
+                else
+                {
+                    hvdTCM = new P25TrafficChannelManager(channel);
+                    modules.add(hvdTCM);
+                }
+
+                HvdDecoderState hvdState = new HvdDecoderState(hvdTCM);
                 hvd.addSyncListener(hvdState::syncDetected);
                 hvdState.setCurrentChannel(channelDescriptor);
                 modules.add(hvdState);
@@ -394,13 +410,23 @@ public class DecoderFactory
             modules.add(new MotorolaTypeIITrafficDecoderState(channel.getName(), nbfmConfig));
             List<AbstractAudioFilter> filterList = new ArrayList<>();
             filterList.add(new MotorolaTypeIILowSpeedDataFilter());
+            BackgroundNoiseReducer noiseReducer = null;
+
+            if(decodeConfig.getNoiseReduction() != NoiseReduction.OFF)
+            {
+                //The traffic channels of a control channel share the background that they learn
+                String site = channel.getSystem() + "/" + channel.getSite() + "/" + channel.getName();
+                noiseReducer = new BackgroundNoiseReducer(BackgroundNoiseProfile.forSite(site),
+                    decodeConfig.getNoiseReduction().getLimit());
+                filterList.add(noiseReducer);
+            }
 
             if(decodeConfig.getAnalogDeemphasis() != AnalogDeemphasis.NONE)
             {
                 filterList.add(new MotorolaTypeIIAnalogAudioFilter(decodeConfig.getAnalogDeemphasis()));
             }
 
-            modules.add(new AudioModule(aliasList, 0, 60000, filterList));
+            modules.add(new MotorolaTypeIIAudioModule(aliasList, filterList, noiseReducer));
         }
         else
         {
@@ -1561,6 +1587,7 @@ public class DecoderFactory
                     copyMoto.setBandplanType(originalMoto.getBandplanType());
                     copyMoto.setTrafficChannelPoolSize(originalMoto.getTrafficChannelPoolSize());
                     copyMoto.setAnalogDeemphasis(originalMoto.getAnalogDeemphasis());
+                    copyMoto.setNoiseReduction(originalMoto.getNoiseReduction());
                     copyMoto.setObtBaseFrequency(originalMoto.getObtBaseFrequency());
                     copyMoto.setObtSpacing(originalMoto.getObtSpacing());
                     copyMoto.setObtOffset(originalMoto.getObtOffset());
