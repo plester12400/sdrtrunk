@@ -148,8 +148,13 @@ public class SignalAnalyzer implements Listener<ComplexSamples>
         this(sampleRate, usableBandwidth, 0.0, staged, mode);
     }
 
-    private SignalAnalyzer(double sampleRate, double usableBandwidth, double searchLimit, boolean staged,
-                           SnapshotMode mode)
+    /**
+     * Constructs an instance for a recorded chunk
+     * @param searchLimit most distance in Hertz from the channel center to search for the signal, or 0 to search the
+     * usable bandwidth
+     */
+    public SignalAnalyzer(double sampleRate, double usableBandwidth, double searchLimit, boolean staged,
+                          SnapshotMode mode)
     {
         mSnapshotMode = mode;
         mStaged = staged;

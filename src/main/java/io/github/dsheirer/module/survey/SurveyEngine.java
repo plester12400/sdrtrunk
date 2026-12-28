@@ -2035,6 +2035,9 @@ public class SurveyEngine
             return;
         }
 
+        //Before the lock: this locks the model
+        double searchLimit = mModel.getSearchLimit(entry);
+
         synchronized(mChunkAnalyses)
         {
             if(mChunkAnalyses.containsKey(target))
@@ -2047,7 +2050,7 @@ public class SurveyEngine
             WidebandSurvey.Result wideband = capture.getWideband();
             String previous = previousProtocol(entry, frequency, chunk.start());
             Future<AnalysisSnapshot> future = mAnalysisExecutor.submit(() -> SurveyChunkAnalysis.analyze(chunk.file(),
-                frequency, searchBandwidth, chunk.start(), wideband,
+                frequency, searchBandwidth, searchLimit, chunk.start(), wideband,
                 () -> mStopped || Thread.currentThread().isInterrupted(), previous));
             //A signal that a short chunk or a discovery visit doesn't identify still gets all its analyses
             boolean provisional = chunk.durationMillis() < FULL_ANALYSIS_MILLIS ||
