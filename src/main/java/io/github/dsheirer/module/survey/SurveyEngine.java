@@ -189,6 +189,8 @@ public class SurveyEngine
     private final boolean mAdaptive = Boolean.getBoolean("sdrtrunk.survey.adaptive");
     private volatile long mLastDeliveryDelay;
     private int mChunkCapacity;
+    //The tuner's false copies of signals.  Only used on the survey thread.
+    private final SurveyAliases mAliases = new SurveyAliases();
     //Window that the tuner is parked on, or null
     private Window mWindow;
     //Visit of the survey's schedule, or null when the survey stays on each window until it's accounted for
@@ -658,6 +660,7 @@ public class SurveyEngine
             //released and the survey always ends
             cleanup(this::stopAnalyses);
             cleanup(this::finishCaptures);
+            cleanup(this::removeAliases);
             mDetector = null;
 
             if(mPacer != null)
@@ -1083,6 +1086,8 @@ public class SurveyEngine
         long lastNewSignal = windowStart;
         long cycleStart = windowStart;
         int dwells = 0;
+        long center = controller.getFrequency();
+        double sampleRate = controller.getSampleRate();
         BandActivityDetector detector = createDetector(controller);
         mWideband = new SurveyWideband(controller.getSampleRate(), controller.getFrequency());
         mPreTrigger = new SurveyPreTrigger(controller.getSampleRate(), controller.getFrequency());
@@ -1120,7 +1125,8 @@ public class SurveyEngine
 
                     for(BandActivityDetector.DetectedSignal signal: detector.getSignals())
                     {
-                        if(signal.frequency() >= window.low() && signal.frequency() <= window.high())
+                        if(signal.frequency() >= window.low() && signal.frequency() <= window.high() &&
+                            !mAliases.isAlias(signal.frequency(), center, sampleRate))
                         {
                             signals.add(signal);
                         }
@@ -1153,6 +1159,11 @@ public class SurveyEngine
 
                             for(BandActivityDetector.DetectedSignal residual: beside)
                             {
+                                if(mAliases.isAlias(residual.frequency(), center, sampleRate))
+                                {
+                                    continue;
+                                }
+
                                 residuals.add(residual);
                                 searchBandwidths.add(getResidualSearchBandwidth(residual.frequency(), known));
                             }
@@ -1170,6 +1181,7 @@ public class SurveyEngine
                     {
                         if(!draining && signal.quietMillis() <= recentMillis)
                         {
+                            mAliases.heard(signal.frequency(), center, sampleRate);
                             SurveyModel.Tracked tracked = mModel.track(signal, now());
                             noteActivity(tracked.id(), signal, elapsed, samplePosition, recent, onAir, onsets);
 
@@ -1185,6 +1197,7 @@ public class SurveyEngine
                     {
                         if(residuals.get(x).quietMillis() <= recentMillis)
                         {
+                            mAliases.heard(residuals.get(x).frequency(), center, sampleRate);
                             SurveyModel.Tracked tracked = mModel.track(residuals.get(x), now(), searchBandwidths.get(x));
                             noteActivity(tracked.id(), residuals.get(x), elapsed, samplePosition, recent, onAir, onsets);
 
@@ -2131,6 +2144,30 @@ public class SurveyEngine
         }
 
         mModel.consolidate(Long.MIN_VALUE, Long.MAX_VALUE);
+        removeAliases();
+    }
+
+    /**
+     * Removes the entries that are the tuner's aliases of other entries, with their recordings.  Call only from the
+     * survey thread.
+     */
+    private void removeAliases()
+    {
+        for(SurveyAliases.Alias alias: mAliases.find(mModel.getEntries(Long.MIN_VALUE, Long.MAX_VALUE)))
+        {
+            SurveyEntry removed = mModel.removeEntry(alias.entry().getId());
+
+            if(removed != null)
+            {
+                mLog.info("Survey removed " + removed.getFrequency() + " Hz (" + removed.getProtocol() +
+                    "): an alias of the stronger signal at " + alias.source().getFrequency() + " Hz");
+
+                for(SurveyRecording recording: removed.getRecordings())
+                {
+                    delete(mModel.getFolder().resolve(recording.path()));
+                }
+            }
+        }
     }
 
     /**
@@ -2449,6 +2486,7 @@ public class SurveyEngine
         if(!finished.isEmpty())
         {
             mModel.consolidate(Long.MIN_VALUE, Long.MAX_VALUE);
+            removeAliases();
         }
     }
 
