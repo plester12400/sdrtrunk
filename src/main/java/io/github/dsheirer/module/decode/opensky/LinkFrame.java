@@ -18,9 +18,10 @@
  */
 package io.github.dsheirer.module.decode.opensky;
 
-import io.github.dsheirer.module.decode.opensky.message.OpenSkyBroadcast;
-import io.github.dsheirer.module.decode.opensky.message.OpenSkyLinkMessage;
-import io.github.dsheirer.module.decode.opensky.message.OpenSkyLinkMessageFactory;
+import io.github.dsheirer.module.decode.opensky.message.Broadcast;
+import io.github.dsheirer.module.decode.opensky.message.LinkMessage;
+import io.github.dsheirer.module.decode.opensky.message.LinkMessageFactory;
+import io.github.dsheirer.module.decode.opensky.message.ServiceDatagram;
 import java.util.Arrays;
 
 /**
@@ -28,7 +29,7 @@ import java.util.Arrays;
  * (LAPD style): an extended address with the unit's temporary equipment identifier (TEI), a control field, and
  * information.  There is no frame check sequence, since the packets are protected by the Reed-Solomon code.
  */
-public final class OpenSkyLinkFrame
+public final class LinkFrame
 {
     /** Broadcast TEI */
     public static final int BROADCAST = 0;
@@ -38,7 +39,9 @@ public final class OpenSkyLinkFrame
     public enum Type
     {
         I(true), RR(false), RNR(false), REJ(false), SREJ(true), SABME(false), DM(false), UI(true), DISC(false),
-        UA(false), FRMR(true), XID(true), TEST(true);
+        UA(false), FRMR(true), XID(true), TEST(true),
+        /** Tells the unit to stop transmitting */
+        TRANSMIT_DISABLE(false);
 
         private final boolean mInformation;
 
@@ -55,9 +58,9 @@ public final class OpenSkyLinkFrame
     private final int mSendSequence;
     private final int mReceiveSequence;
     private final byte[] mInformation;
-    private final OpenSkyLinkMessage mMessage;
+    private final LinkMessage mMessage;
 
-    private OpenSkyLinkFrame(int tei, boolean commandResponse, Type type, boolean pollFinal, int sendSequence,
+    private LinkFrame(int tei, boolean commandResponse, Type type, boolean pollFinal, int sendSequence,
                              int receiveSequence, byte[] information)
     {
         mTei = tei;
@@ -68,7 +71,8 @@ public final class OpenSkyLinkFrame
         mReceiveSequence = receiveSequence;
         mInformation = information;
         mMessage = information.length == 0 ? null :
-            OpenSkyLinkMessageFactory.create(information, type == Type.UI && tei == BROADCAST);
+            type == Type.I && (information[0] & 15) == 3 ? ServiceDatagram.parse(information) :
+            LinkMessageFactory.create(information, type == Type.UI && tei == BROADCAST);
     }
 
     /**
@@ -76,7 +80,7 @@ public final class OpenSkyLinkFrame
      * @param data between the flags, without the stuffed bits
      * @return frame, or null if the address or control field isn't valid
      */
-    static OpenSkyLinkFrame parse(byte[] data)
+    static LinkFrame parse(byte[] data)
     {
         int offset = 0;
         int tei = 0;
@@ -119,6 +123,8 @@ public final class OpenSkyLinkFrame
                 case 0x87 -> Type.FRMR;
                 case 0xAF -> Type.XID;
                 case 0xE3 -> Type.TEST;
+                //Only accept the form without information
+                case 0xEF -> Type.TRANSMIT_DISABLE;
                 default -> null;
             };
             pollFinal = (control & 0x10) != 0;
@@ -157,7 +163,7 @@ public final class OpenSkyLinkFrame
             return null;
         }
 
-        return new OpenSkyLinkFrame(tei, (data[0] & 2) != 0, type, pollFinal, send, receive,
+        return new LinkFrame(tei, (data[0] & 2) != 0, type, pollFinal, send, receive,
             Arrays.copyOfRange(data, offset, data.length));
     }
 
@@ -171,6 +177,30 @@ public final class OpenSkyLinkFrame
     public boolean isCommandResponse()
     {
         return mCommandResponse;
+    }
+
+    /** Protocol of an I frame, from the low nibble of the first information octet.  Header compression is inferred. */
+    public enum Protocol
+    {
+        MOBILE_REGISTRATION, SECURITY_MANAGEMENT, CONNECTIONLESS_NETWORK, INTERNET, HEADER_COMPRESSION, UNKNOWN
+    }
+
+    public Protocol getProtocol()
+    {
+        if(mType != Type.I || mInformation.length == 0)
+        {
+            return Protocol.UNKNOWN;
+        }
+
+        return switch(mInformation[0] & 0x0F)
+        {
+            case 0 -> Protocol.MOBILE_REGISTRATION;
+            case 1 -> Protocol.SECURITY_MANAGEMENT;
+            case 2 -> Protocol.CONNECTIONLESS_NETWORK;
+            case 3 -> Protocol.INTERNET;
+            case 4 -> Protocol.HEADER_COMPRESSION;
+            default -> Protocol.UNKNOWN;
+        };
     }
 
     public Type getType()
@@ -201,7 +231,7 @@ public final class OpenSkyLinkFrame
     }
 
     /** Message in the information field, or null if the frame has no information. */
-    public OpenSkyLinkMessage getMessage()
+    public LinkMessage getMessage()
     {
         return mMessage;
     }
@@ -209,7 +239,7 @@ public final class OpenSkyLinkFrame
     @Override
     public String toString()
     {
-        if(mMessage instanceof OpenSkyBroadcast)
+        if(mMessage instanceof Broadcast)
         {
             return mMessage.toString();
         }

@@ -27,13 +27,12 @@ import java.util.Locale;
 /**
  * Broadcast from a site to all units
  */
-public abstract class OpenSkyBroadcast extends OpenSkyLinkMessage
+public abstract class Broadcast extends LinkMessage
 {
-    static final int DISCRIMINATOR = 0x2A;
-    private static final IntField OPCODE = IntField.length8(8);
+    private static final IntField OPCODE = IntField.length16(0);
     private static final double DEGREES = 1E4;
 
-    protected OpenSkyBroadcast(CorrectedBinaryMessage message)
+    protected Broadcast(CorrectedBinaryMessage message)
     {
         super(message);
     }
@@ -41,9 +40,9 @@ public abstract class OpenSkyBroadcast extends OpenSkyLinkMessage
     /**
      * Type of broadcast
      */
-    public int getOpcode()
+    public Opcode getOpcode()
     {
-        return getMessage().getInt(OPCODE);
+        return Opcode.fromValue(getMessage().getInt(OPCODE), true);
     }
 
     /**
@@ -53,8 +52,16 @@ public abstract class OpenSkyBroadcast extends OpenSkyLinkMessage
      */
     protected GeoPosition getPosition(FragmentedIntField latitudeField, FragmentedIntField longitudeField)
     {
-        double latitude = getMessage().getInt(latitudeField) / DEGREES;
-        double longitude = getMessage().getInt(longitudeField) / DEGREES;
+        return getPosition(latitudeField, longitudeField, 0);
+    }
+
+    /**
+     * Position, as above, with the fields offset by a number of bits
+     */
+    protected GeoPosition getPosition(FragmentedIntField latitudeField, FragmentedIntField longitudeField, int offset)
+    {
+        double latitude = getMessage().getInt(latitudeField, offset) / DEGREES;
+        double longitude = getMessage().getInt(longitudeField, offset) / DEGREES;
         boolean valid = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude != 0 || longitude != 0);
         return valid ? new GeoPosition(latitude, longitude) : null;
     }
