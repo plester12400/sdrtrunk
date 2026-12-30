@@ -492,6 +492,12 @@ public class SurveyManager
 
         synchronized(this)
         {
+            //Stopped while this recording was being prepared, when there was no engine to stop
+            if(mRecordingsStopped)
+            {
+                return;
+            }
+
             mModel = model;
             mEngine = engine;
             mLiveTuner = null;

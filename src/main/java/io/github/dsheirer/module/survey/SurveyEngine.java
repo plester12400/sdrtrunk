@@ -176,7 +176,8 @@ public class SurveyEngine
     //Run before the survey tunes to another window, to release channels that can't move with the tuner
     private volatile Runnable mBeforeRetune;
     private volatile boolean mSourceEnded;
-    private Thread mThread;
+    private volatile Thread mThread;
+    private volatile boolean mEnded;
     private final Map<Integer,RunningAnalysis> mAnalyses = new LinkedHashMap<>();
     private final Map<Integer,SurveyChannelCapture> mCaptures = new LinkedHashMap<>();
     private final Map<Integer,ChunkAnalysis> mChunkAnalyses = new LinkedHashMap<>();
@@ -326,7 +327,7 @@ public class SurveyEngine
     public boolean isRunning()
     {
         Thread thread = mThread;
-        return thread != null && thread.isAlive();
+        return thread != null && !mEnded && thread.isAlive();
     }
 
     /**
@@ -468,6 +469,7 @@ public class SurveyEngine
     {
         TunerController controller = mTuner.getTunerController();
         boolean reserved = false;
+        boolean listening = false;
         SurveyResults.State endState = SurveyResults.State.STOPPED;
         String endMessage = "Stopped";
 
@@ -483,18 +485,33 @@ public class SurveyEngine
                 waitForSchedule();
             }
 
-            if(mTuner.getChannelSourceManager().getTunerChannelCount() > 0)
-            {
-                throw new SurveyException("The tuner is in use by " +
-                    mTuner.getChannelSourceManager().getTunerChannelCount() + " channel(s). Choose an idle tuner.");
-            }
-
             if(!mTuner.reserve(RESERVATION))
             {
                 throw new SurveyException("The tuner is reserved by " + mTuner.getReservation());
             }
 
             reserved = true;
+
+            //Count the channels after reserving, so that a playlist channel can't start between the two.  The tuner
+            //manager checks the reservation and sources the channel under the same lock.
+            int channelCount;
+            controller.getLock().lock();
+
+            try
+            {
+                channelCount = mTuner.getChannelSourceManager().getTunerChannelCount();
+            }
+            finally
+            {
+                controller.getLock().unlock();
+            }
+
+            if(channelCount > 0)
+            {
+                throw new SurveyException("The tuner is in use by " + channelCount +
+                    " channel(s). Choose an idle tuner.");
+            }
+
             int threads = Math.max(1, mConfiguration.getMaxConcurrentAnalyses());
             AtomicInteger threadNumber = new AtomicInteger();
             ThreadFactory factory = runnable -> {
@@ -558,6 +575,7 @@ public class SurveyEngine
 
             //Starts the tuner's sample stream, which the auto gain measures.  It ignores the samples until a window's
             //detector is running.
+            listening = true;
             controller.addBufferListener(mBufferListener);
 
             if(!mRecording && mConfiguration.isAutoGain())
@@ -636,8 +654,10 @@ public class SurveyEngine
         }
         finally
         {
-            stopAnalyses();
-            finishCaptures();
+            //Each step runs even when another fails, e.g. on a tuner that was unplugged, so that the tuner is always
+            //released and the survey always ends
+            cleanup(this::stopAnalyses);
+            cleanup(this::finishCaptures);
             mDetector = null;
 
             if(mPacer != null)
@@ -654,35 +674,59 @@ public class SurveyEngine
 
             if(mVoice != null)
             {
-                mVoice.dispose();
+                cleanup(mVoice::dispose);
                 mVoice = null;
             }
 
-            if(controller != null)
+            if(listening)
             {
-                controller.removeBufferListener(mBufferListener);
+                cleanup(() -> controller.removeBufferListener(mBufferListener));
             }
 
             restoreGain();
 
             if(reserved)
             {
-                mTuner.release(RESERVATION);
+                //The window releases it too, unless a step of its end failed
+                controller.setFrequencyHeld(false);
+                cleanup(() -> mTuner.release(RESERVATION));
             }
 
-            long time = now();
-            long usage = mDiskBudget.measure();
-            mModel.updateSurvey(results -> {
-                results.setEndTime(time);
-                results.setDiskUsageBytes(usage);
+            SurveyResults.State state = endState;
+            String message = endMessage;
+            cleanup(() -> {
+                long time = now();
+                long usage = mDiskBudget.measure();
+                mModel.updateSurvey(results -> {
+                    results.setEndTime(time);
+                    results.setDiskUsageBytes(usage);
+                });
+                mModel.setState(state, mStatusPrefix + message);
+                mModel.save();
             });
-            mModel.setState(endState, mStatusPrefix + endMessage);
-            mModel.save();
+
+            //Ended before the listeners are told, so that they don't see a running survey
+            mEnded = true;
 
             for(Listener<SurveyEngine> listener: mCompletionListeners)
             {
                 listener.receive(this);
             }
+        }
+    }
+
+    /**
+     * Runs a step of the survey's end, and logs its error rather than leaving out the steps after it
+     */
+    private static void cleanup(Runnable step)
+    {
+        try
+        {
+            step.run();
+        }
+        catch(RuntimeException e)
+        {
+            mLog.error("Error ending the survey", e);
         }
     }
 
